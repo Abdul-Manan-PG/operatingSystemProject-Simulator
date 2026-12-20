@@ -213,14 +213,12 @@ static void handle_post_init(struct mg_connection *c,
     }
     cJSON_Delete(body);
 
-    /* Phase 1: reset pool safely while preserving the attached EventBus. */
-    EventBus *bus = ctx->pool.events;
-    pool_destroy(&ctx->pool);
-    if (pool_init(&ctx->pool, size, pol) != 0) {
+    /* Phase 5: safely wait for idle workers and reset pool under pool->lock. */
+    threads_wait_idle(ctx);
+    if (pool_reset(&ctx->pool, size, pol) != 0) {
         send_error(c, 500, "INTERNAL", "Failed to reinitialize memory pool");
         return;
     }
-    pool_set_event_bus(&ctx->pool, bus);
     proc_table_sync_from_pool(&ctx->processes, &ctx->pool);
 
     emit_snapshot_stats_event(ctx);
@@ -260,6 +258,7 @@ static void handle_post_process(struct mg_connection *c,
 
     const cJSON *pid_item  = cJSON_GetObjectItemCaseSensitive(body, "pid");
     const cJSON *size_item = cJSON_GetObjectItemCaseSensitive(body, "size");
+    const cJSON *hold_item = cJSON_GetObjectItemCaseSensitive(body, "holdMs");
 
     if (!is_valid_int_json(pid_item) || pid_item->valueint <= 0) {
         cJSON_Delete(body);
@@ -274,9 +273,37 @@ static void handle_post_process(struct mg_connection *c,
         return;
     }
 
+    int hold_ms = 0;
+    if (hold_item != NULL) {
+        if (!is_valid_int_json(hold_item) || hold_item->valueint < 0 ||
+            hold_item->valueint > 60000) {
+            cJSON_Delete(body);
+            send_error(c, 400, "BAD_REQUEST",
+                       "Field 'holdMs' must be an integer between 0 and 60000");
+            return;
+        }
+        hold_ms = hold_item->valueint;
+    }
+
     int pid  = pid_item->valueint;
     int size = size_item->valueint;
     cJSON_Delete(body);
+
+    int pool_total = 0;
+    if (pthread_mutex_lock(&ctx->pool.lock) == 0) {
+        pool_total = ctx->pool.total_size;
+        (void)pthread_mutex_unlock(&ctx->pool.lock);
+    }
+
+    if (size > pool_total) {
+        cJSON *err = cJSON_CreateObject();
+        cJSON_AddStringToObject(err, "error", "Requested size exceeds total memory");
+        cJSON_AddStringToObject(err, "code", "BAD_REQUEST");
+        cJSON_AddStringToObject(err, "reason", "INSUFFICIENT");
+        send_json_obj(c, 400, err);
+        cJSON_Delete(err);
+        return;
+    }
 
     int add_rc = proc_add(&ctx->processes, pid, size);
     if (add_rc == -2) {
@@ -288,51 +315,18 @@ static void handle_post_process(struct mg_connection *c,
         return;
     }
 
-    cJSON *req_ev = cJSON_CreateObject();
-    if (req_ev != NULL) {
-        cJSON_AddNumberToObject(req_ev, "pid", pid);
-        cJSON_AddNumberToObject(req_ev, "size", size);
-        char *text = cJSON_PrintUnformatted(req_ev);
-        cJSON_Delete(req_ev);
-        if (text != NULL) {
-            emit_event(&ctx->events, EV_REQUEST_CREATED, pid, text);
-            cJSON_free(text);
-        }
-    }
-
-    int pool_total = 0;
-    if (pthread_mutex_lock(&ctx->pool.lock) == 0) {
-        pool_total = ctx->pool.total_size;
-        (void)pthread_mutex_unlock(&ctx->pool.lock);
-    }
-
-    AllocFailReason reason = ALLOC_OK;
-    int start = pool_alloc(&ctx->pool, pid, size, &reason);
-
-    if (start >= 0) {
-        (void)proc_set_running(&ctx->processes, pid, start);
-        /* Refresh addresses in case auto-compaction relocated other blocks (S-06). */
-        proc_table_refresh_addresses(&ctx->processes, &ctx->pool);
-    } else {
+    /* R-A1 / R-C14: spawn producer thread that enqueues into bounded queue. */
+    if (threads_spawn_process(ctx, pid, size, hold_ms) != 0) {
         (void)proc_remove(&ctx->processes, pid);
-    }
-
-    if (size > pool_total) {
-        cJSON *err = cJSON_CreateObject();
-        cJSON_AddStringToObject(err, "error", "Requested size exceeds total memory");
-        cJSON_AddStringToObject(err, "code", "BAD_REQUEST");
-        cJSON_AddStringToObject(err, "reason", alloc_fail_reason_to_string(reason));
-        send_json_obj(c, 400, err);
-        cJSON_Delete(err);
+        send_error(c, 500, "INTERNAL", "Failed to spawn process thread");
         return;
     }
 
     cJSON *resp = cJSON_CreateObject();
-    cJSON_AddBoolToObject(resp, "allocated", start >= 0 ? 1 : 0);
+    cJSON_AddBoolToObject(resp, "queued", 1);
     cJSON_AddNumberToObject(resp, "pid", pid);
     cJSON_AddNumberToObject(resp, "size", size);
-    cJSON_AddNumberToObject(resp, "start", start);
-    cJSON_AddStringToObject(resp, "reason", alloc_fail_reason_to_string(reason));
+    cJSON_AddNumberToObject(resp, "holdMs", hold_ms);
     send_json_obj(c, 200, resp);
     cJSON_Delete(resp);
 }
@@ -443,7 +437,11 @@ static void handle_post_scenario(struct mg_connection *c,
         strcmp(id, "L3") == 0 || strcmp(id, "L3-none") == 0 ||
         strcmp(id, "L3-left") == 0 || strcmp(id, "L3-right") == 0 ||
         strcmp(id, "L3-both") == 0 || strcmp(id, "L4") == 0 ||
-        strcmp(id, "L5") == 0 || strcmp(id, "L5-s06") == 0) {
+        strcmp(id, "L5") == 0 || strcmp(id, "L5-s06") == 0 ||
+        strcmp(id, "L6") == 0) {
+        threads_wait_idle(ctx);
+        int qcap = (strcmp(id, "L6") == 0) ? 3 : QUEUE_CAP;
+        (void)queue_reset_cap(&ctx->queue, qcap);
         if (pool_load_scenario(&ctx->pool, id) != 0) {
             send_error(c, 500, "INTERNAL", "Failed to load scenario preset");
             return;
@@ -454,7 +452,7 @@ static void handle_post_scenario(struct mg_connection *c,
         return;
     }
 
-    if (strcmp(id, "L6") == 0 || strcmp(id, "L7") == 0 || strcmp(id, "L8") == 0) {
+    if (strcmp(id, "L7") == 0 || strcmp(id, "L8") == 0) {
         send_error(c, 501, "NOT_IMPLEMENTED",
                    "Scenario preset is scheduled for a later phase");
         return;
@@ -890,8 +888,8 @@ int api_run_cli(SimContext *ctx) {
             printf("Policy switched to %s.\n", policy_to_string(pol));
         } else if (choice == 8) {
             int schoice = 0;
-            if (!read_int_line("Scenario (1=L1, 2=L2, 3=L3, 4=L4, 5=L5, 6=L5-s06): ", &schoice) ||
-                (schoice < 1 || schoice > 6)) {
+            if (!read_int_line("Scenario (1=L1, 2=L2, 3=L3, 4=L4, 5=L5, 6=L5-s06, 7=L6): ", &schoice) ||
+                (schoice < 1 || schoice > 7)) {
                 printf("Invalid scenario choice.\n");
                 continue;
             }
@@ -899,7 +897,10 @@ int api_run_cli(SimContext *ctx) {
                             : (schoice == 2) ? "L2"
                             : (schoice == 3) ? "L3"
                             : (schoice == 4) ? "L4"
-                            : (schoice == 5) ? "L5" : "L5-s06";
+                            : (schoice == 5) ? "L5"
+                            : (schoice == 6) ? "L5-s06" : "L6";
+            threads_wait_idle(ctx);
+            (void)queue_reset_cap(&ctx->queue, (schoice == 7) ? 3 : QUEUE_CAP);
             if (pool_load_scenario(&ctx->pool, sid) == 0) {
                 proc_table_sync_from_pool(&ctx->processes, &ctx->pool);
                 printf("Loaded scenario %s.\n", sid);
@@ -915,13 +916,11 @@ int api_run_cli(SimContext *ctx) {
                 continue;
             }
             Policy pol = ctx->pool.policy;
-            EventBus *bus = ctx->pool.events;
-            pool_destroy(&ctx->pool);
-            if (pool_init(&ctx->pool, new_size, pol) != 0) {
+            threads_wait_idle(ctx);
+            if (pool_reset(&ctx->pool, new_size, pol) != 0) {
                 fprintf(stderr, "Error: failed to reset pool.\n");
                 return -1;
             }
-            pool_set_event_bus(&ctx->pool, bus);
             proc_table_sync_from_pool(&ctx->processes, &ctx->pool);
             printf("Pool reset to %d KB (%s).\n", new_size, policy_to_string(pol));
         } else if (choice == 10) {

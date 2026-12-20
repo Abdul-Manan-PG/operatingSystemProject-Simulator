@@ -149,10 +149,30 @@ typedef struct {
     Request buf[QUEUE_CAP];
     int in;
     int out;
-    sem_t empty;            /* init QUEUE_CAP */
+    int capacity;
+    int depth;
+    int shutdown;
+    sem_t empty;            /* init capacity */
     sem_t full;             /* init 0 */
-    pthread_mutex_t mutex;  /* protects in/out */
+    pthread_mutex_t mutex;  /* protects in, out, depth, capacity, shutdown */
+    EventBus *events;       /* optional event bus pointer (NULL-safe) */
 } RequestQueue;
+
+typedef struct {
+    pthread_t tid;
+    int pid;
+    int active;
+    int finished;
+} ManagedThread;
+
+typedef struct {
+    pthread_t allocator_tid;
+    int allocator_running;
+    int allocator_busy;
+    int stopping;
+    ManagedThread workers[MAX_PROCESSES];
+    pthread_mutex_t lock;
+} ThreadManager;
 
 typedef struct {
     int depth;
@@ -221,6 +241,7 @@ typedef struct {
     RequestQueue queue;
     ProcessTable processes;
     EventBus events;
+    ThreadManager threads;
     unsigned int seed;
     volatile sig_atomic_t *stop_flag;
 } SimContext;
@@ -232,6 +253,9 @@ typedef struct {
 /* memory.c — pool lifecycle, snapshot, validation, configuration */
 /* Initializes pool with one FREE block [0, size-1]. Returns 0 on success, -1 on error. */
 int  pool_init(MemoryPool *p, int size, Policy pol);
+/* Resets pool to one FREE block [0, size-1] under p->lock without destroying p->lock.
+ * Safe while allocator thread is alive. Preserves p->events and p->unsafe_mode. */
+int  pool_reset(MemoryPool *p, int size, Policy pol);
 /* Frees all blocks and destroys pool mutex. Caller ensures no threads use pool. */
 void pool_destroy(MemoryPool *p);
 /* Copies pool state under pool->lock, then fills queue/process/event fields outside lock (R-C17). */
@@ -247,7 +271,7 @@ void pool_set_auto_compact(MemoryPool *p, int enabled);
 /* Attaches optional EventBus pointer to pool under p->lock (NULL-safe). */
 void pool_set_event_bus(MemoryPool *p, EventBus *bus);
 /* Resets pool to a predefined lesson preset ("L1", "L2", "L3", "L3-none",
- * "L3-left", "L3-right", "L3-both", "L4", "L5", "L5-s06") under p->lock.
+ * "L3-left", "L3-right", "L3-both", "L4", "L5", "L5-s06", "L6") under p->lock.
  * Preserves policy, unsafe_mode, and events pointer. Returns 0 on ok, -1 otherwise. */
 int  pool_load_scenario(MemoryPool *p, const char *scenario_id);
 const char *policy_to_string(Policy pol);
@@ -274,15 +298,25 @@ int  pool_compact_ex(MemoryPool *p);
 void pool_compact(MemoryPool *p);
 
 /* queue.c — bounded producer-consumer request queue (F5) */
+/* Initializes queue with capacity (1..QUEUE_CAP). Returns 0 on success. */
+int  queue_init_cap(RequestQueue *q, int capacity);
 /* Initializes semaphores (empty=QUEUE_CAP, full=0) and mutex. Returns 0 on success. */
 int  queue_init(RequestQueue *q);
+/* Attaches optional EventBus pointer under q->mutex (NULL-safe). */
+void queue_set_event_bus(RequestQueue *q, EventBus *bus);
+/* Resets queue semaphores and ring indices to capacity (1..QUEUE_CAP). Caller ensures idle. */
+int  queue_reset_cap(RequestQueue *q, int capacity);
+/* Marks queue shutting down and wakes all blocked producers (R-C16). */
+void queue_signal_shutdown(RequestQueue *q);
+/* Enqueues REQ_STOP poison pill after shutdown so consumer exits cleanly (R-C16). */
+void queue_put_stop(RequestQueue *q);
 /* Destroys queue semaphores and mutex. */
 void queue_destroy(RequestQueue *q);
 /* Producer: waits on empty, locks mutex, writes item, unlocks, posts full (R-C13). */
 void queue_put(RequestQueue *q, Request r);
 /* Consumer: waits on full, locks mutex, reads item, unlocks, posts empty (R-C13). */
 Request queue_get(RequestQueue *q);
-/* Reads current queue depth and semaphore counts safely. */
+/* Reads current queue depth and semaphore counts safely under q->mutex. */
 void queue_get_stats(RequestQueue *q, QueueStats *out);
 
 /* threads.c — allocator worker & process producer threads (F5, F6) */
@@ -292,6 +326,10 @@ int  threads_start_allocator(SimContext *ctx);
 void threads_stop_allocator(SimContext *ctx);
 /* Spawns a simulated process producer thread (Phase 5). Returns 0 on success. */
 int  threads_spawn_process(SimContext *ctx, int pid, int size, int hold_ms);
+/* Joins any producer threads that have already finished. */
+void threads_reap_finished(SimContext *ctx);
+/* Joins all active producer threads and waits until queue drains to 0. */
+void threads_wait_idle(SimContext *ctx);
 
 /* process.c — PID lifecycle table (F3) */
 /* Initializes process table mutex and clears entries. Returns 0 on success. */

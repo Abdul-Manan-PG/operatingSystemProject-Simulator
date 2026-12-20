@@ -39,6 +39,10 @@ jobs:
           valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1 ./tests/test_free
           valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1 ./tests/test_process_stats
           valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1 ./tests/test_compact
+          valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1 ./tests/test_concurrency
+
+      - name: Run ThreadSanitizer on concurrency tests
+        run: make -C tests tsan-test
 
   frontend:
     name: Frontend (Lint & TypeScript Build)
