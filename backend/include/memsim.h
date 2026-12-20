@@ -135,6 +135,7 @@ typedef struct {
     int compactions;
     int next_block_id;
     int unsafe_mode;      /* L7: disables lock, adds race window (R-C20) */
+    int auto_compact;     /* F4: if non-zero, compact and retry once on FRAGMENTED */
     EventBus *events;     /* optional event bus pointer (NULL-safe for unit tests, R-C7) */
 } MemoryPool;
 
@@ -211,6 +212,7 @@ typedef struct {
     int process_count;
     PlaybackMode mode;
     int unsafe;
+    int auto_compact;
     uint64_t seq;
 } Snapshot;
 
@@ -240,10 +242,12 @@ bool pool_validate(const MemoryPool *p);
 void pool_set_policy(MemoryPool *p, Policy pol);
 /* Toggles unsafe_mode flag under p->lock (L7 only, R-C20). */
 void pool_set_unsafe(MemoryPool *p, int enabled);
+/* Toggles auto_compact flag under p->lock (F4, S-06). */
+void pool_set_auto_compact(MemoryPool *p, int enabled);
 /* Attaches optional EventBus pointer to pool under p->lock (NULL-safe). */
 void pool_set_event_bus(MemoryPool *p, EventBus *bus);
 /* Resets pool to a predefined lesson preset ("L1", "L2", "L3", "L3-none",
- * "L3-left", "L3-right", "L3-both", "L4") under p->lock.
+ * "L3-left", "L3-right", "L3-both", "L4", "L5", "L5-s06") under p->lock.
  * Preserves policy, unsafe_mode, and events pointer. Returns 0 on ok, -1 otherwise. */
 int  pool_load_scenario(MemoryPool *p, const char *scenario_id);
 const char *policy_to_string(Policy pol);
@@ -260,6 +264,12 @@ const char *alloc_fail_reason_to_string(AllocFailReason reason);
 int  pool_free_ex(MemoryPool *p, int pid);
 /* Frees all blocks owned by `pid` and coalesces adjacent free blocks. */
 void pool_free(MemoryPool *p, int pid);
+/* Compacts used blocks to address 0 and merges remaining free space.
+ * Caller must already hold p->lock. Returns blocks relocated (>=0) or -1 on error. */
+int  pool_compact_locked(MemoryPool *p);
+/* Compacts used blocks to address 0 and merges remaining free space. Holds p->lock (R-C15).
+ * Returns blocks relocated (>=0) or -1 on error. */
+int  pool_compact_ex(MemoryPool *p);
 /* Compacts used blocks to address 0 and merges remaining free space. Holds p->lock (R-C15). */
 void pool_compact(MemoryPool *p);
 
@@ -302,6 +312,9 @@ int  proc_terminate(ProcessTable *pt, int pid);
 int  proc_snapshot_copy(ProcessTable *pt, SnapshotProcess *out, int max_out);
 /* Rebuilds ProcessTable from current USED blocks in pool. Never nests pool->lock and pt->lock. */
 void proc_table_sync_from_pool(ProcessTable *pt, MemoryPool *p);
+/* Updates `start` base addresses for PROC_RUNNING entries after compaction.
+ * Never nests pool->lock and pt->lock (R-C11). */
+void proc_table_refresh_addresses(ProcessTable *pt, MemoryPool *p);
 
 /* stats.c — fragmentation & utilization computation (F3) */
 /* Computes statistics by walking p->head. Caller must hold p->lock unless single-threaded. */

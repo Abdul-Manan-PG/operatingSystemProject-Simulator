@@ -245,3 +245,53 @@ void proc_table_sync_from_pool(ProcessTable *pt, MemoryPool *p) {
 
     (void)pthread_mutex_unlock(&pt->lock);
 }
+
+void proc_table_refresh_addresses(ProcessTable *pt, MemoryPool *p) {
+    if (pt == NULL || p == NULL) {
+        return;
+    }
+
+    /* Copy USED (pid, start) pairs under pool->lock, then release before pt->lock (R-C11). */
+    SnapshotBlock tmp[MAX_PROCESSES];
+    int count = 0;
+
+    if (pthread_mutex_lock(&p->lock) == 0) {
+        for (const Block *cur = p->head;
+             cur != NULL && count < MAX_PROCESSES;
+             cur = cur->next) {
+            if (cur->state != BLOCK_USED || cur->pid <= 0) {
+                continue;
+            }
+            tmp[count].id    = cur->id;
+            tmp[count].start = cur->start;
+            tmp[count].size  = cur->size;
+            tmp[count].state = cur->state;
+            tmp[count].pid   = cur->pid;
+            count++;
+        }
+        (void)pthread_mutex_unlock(&p->lock);
+    }
+
+    if (pthread_mutex_lock(&pt->lock) != 0) {
+        return;
+    }
+
+    for (int i = 0; i < MAX_PROCESSES; i++) {
+        if (!pt->items[i].active || pt->items[i].state != PROC_RUNNING) {
+            continue;
+        }
+        int best_start = -1;
+        for (int j = 0; j < count; j++) {
+            if (tmp[j].pid == pt->items[i].pid) {
+                if (best_start < 0 || tmp[j].start < best_start) {
+                    best_start = tmp[j].start;
+                }
+            }
+        }
+        if (best_start >= 0) {
+            pt->items[i].start = best_start;
+        }
+    }
+
+    (void)pthread_mutex_unlock(&pt->lock);
+}

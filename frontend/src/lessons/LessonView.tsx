@@ -12,6 +12,7 @@ import { L1Lesson } from "./L1Lesson";
 import { L2Lesson } from "./L2Lesson";
 import { L3Lesson } from "./L3Lesson";
 import { L4Lesson } from "./L4Lesson";
+import { L5Lesson } from "./L5Lesson";
 import { SandboxPage } from "./SandboxPage";
 
 const isLesson = (view: string): view is LessonId => view in LESSON_MAP;
@@ -124,6 +125,7 @@ export function LessonView() {
   if (activeView === "L2") return <L2Lesson />;
   if (activeView === "L3") return <L3Lesson />;
   if (activeView === "L4") return <L4Lesson />;
+  if (activeView === "L5") return <L5Lesson />;
   if (activeView === "sandbox") return <SandboxPage />;
   return <PlaceholderLessonView />;
 }

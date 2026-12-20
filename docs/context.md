@@ -101,6 +101,7 @@ typedef struct {
     int alloc_ok, alloc_fail, compactions;
     int next_block_id;
     int unsafe_mode;          // L7: disables lock, adds race window
+    int auto_compact;         // F4: compact and retry once on FRAGMENTED (S-06)
     EventBus *events;         // optional event bus (NULL-safe for unit tests, R-C7)
 } MemoryPool;
 
@@ -128,7 +129,9 @@ int     pool_load_scenario(MemoryPool *p, const char *scenario_id);
 int     pool_alloc(MemoryPool *p, int pid, int size, AllocFailReason *reason_out);   // start address, or -1 (reason via out param)
 int     pool_free_ex(MemoryPool *p, int pid);           // frees & coalesces; returns blocks freed (0=missing, -1=invalid)
 void    pool_free(MemoryPool *p, int pid);              // frees and coalesces
+int     pool_compact_ex(MemoryPool *p);                 // returns blocks relocated (>=0), -1 on error
 void    pool_compact(MemoryPool *p);
+void    pool_set_auto_compact(MemoryPool *p, int enabled);
 void    pool_snapshot(MemoryPool *p, Snapshot *out);    // copy taken under lock
 
 void    queue_init(RequestQueue *q);
@@ -139,6 +142,7 @@ int     proc_add(ProcessTable *pt, int pid, int size);  // 0 ok, -2 duplicate ac
 int     proc_set_running(ProcessTable *pt, int pid, int start);
 int     proc_remove(ProcessTable *pt, int pid);
 void    proc_table_sync_from_pool(ProcessTable *pt, MemoryPool *p);
+void    proc_table_refresh_addresses(ProcessTable *pt, MemoryPool *p);
 
 void    emit_event(EventType t, int pid, const char *json_data);
 void    pace(void);                                     // play / step / fast
@@ -152,7 +156,7 @@ void    pace(void);                                     // play / step / fast
 | POST | `/api/process` | `{pid, size, holdMs}` | Create a process thread |
 | DELETE | `/api/process/:pid` | | Terminate a process |
 | GET | `/api/processes` | | List processes |
-| POST | `/api/compact` | | Trigger compaction |
+| POST | `/api/compact` | `{autoCompact?}` | Trigger compaction, or toggle auto-compaction |
 | POST | `/api/policy` | `{policy}` | Switch policy |
 | POST | `/api/mode` | `{mode}` | `play`, `step` or `fast` |
 | POST | `/api/speed` | `{ms}` | Pace delay |
@@ -179,7 +183,7 @@ Error responses: `{ "error": "message", "code": "BAD_REQUEST|NOT_FOUND|CONFLICT"
              "extFrag": 0.0, "allocOk": 1, "allocFail": 0, "compactions": 0 },
   "queue": { "depth": 0, "capacity": 5, "empty": 5, "full": 0 },
   "processes": [ { "pid": 101, "size": 100, "state": "running", "start": 0 } ],
-  "mode": "play", "unsafe": false, "seq": 17
+  "mode": "play", "unsafe": false, "autoCompact": false, "seq": 17
 }
 ```
 

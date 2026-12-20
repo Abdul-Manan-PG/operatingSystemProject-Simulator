@@ -13,6 +13,7 @@ import type { Policy } from "../types/simulator";
 export function SandboxPage() {
   const currentPolicy = useSimulatorStore((s) => s.visual.policy);
   const currentTotal = useSimulatorStore((s) => s.visual.total);
+  const autoCompact = useSimulatorStore((s) => s.visual.autoCompact);
   const {
     useMock,
     stepOnce,
@@ -21,6 +22,8 @@ export function SandboxPage() {
     changeSpeed,
     allocateProcess,
     terminateProcess,
+    runCompact,
+    setAutoCompact,
     initPool,
   } = useSimulator();
 
@@ -72,6 +75,30 @@ export function SandboxPage() {
         <button type="submit" className="ctrl-btn primary" disabled={useMock}>
           Reset &amp; Init Pool
         </button>
+        <button
+          type="button"
+          className="ctrl-btn"
+          disabled={useMock}
+          onClick={() => {
+            void runCompact().then((res) => {
+              setInitMsg(
+                res.ok
+                  ? `Compaction complete: ${res.blocksMoved ?? 0} block(s) relocated.`
+                  : res.error ?? "Compaction failed.",
+              );
+            });
+          }}
+        >
+          Compact Now
+        </button>
+        <label className="ctrl-checkbox">
+          <input
+            type="checkbox"
+            checked={autoCompact}
+            onChange={(e) => void setAutoCompact(e.target.checked)}
+          />
+          Auto-Compact
+        </label>
       </form>
 
       {initMsg && (

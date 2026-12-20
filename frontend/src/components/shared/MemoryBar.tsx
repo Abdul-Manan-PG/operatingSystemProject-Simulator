@@ -23,6 +23,7 @@ interface MemoryBarProps {
   banner?: string | null;
   requestToken?: RequestToken | null;
   mergeLabel?: string | null;
+  moveLabel?: string | null;
   failedRequest?: FailedRequestInfo | null;
   selectedPid?: number | null;
   onSelectBlock?: (block: VBlock) => void;
@@ -35,6 +36,7 @@ export function MemoryBar(props: MemoryBarProps) {
   const storeBanner = useSimulatorStore((s) => s.visual.banner);
   const storeToken = useSimulatorStore((s) => s.requestToken);
   const storeMergeLabel = useSimulatorStore((s) => s.mergeLabel);
+  const storeMoveLabel = useSimulatorStore((s) => s.moveLabel);
   const storeFailed = useSimulatorStore((s) => s.failedRequest);
   const reduceMotion = useSimulatorStore((s) => s.reduceMotion);
 
@@ -45,6 +47,8 @@ export function MemoryBar(props: MemoryBarProps) {
     props.requestToken !== undefined ? props.requestToken : storeToken;
   const mergeLabel =
     props.mergeLabel !== undefined ? props.mergeLabel : storeMergeLabel;
+  const moveLabel =
+    props.moveLabel !== undefined ? props.moveLabel : storeMoveLabel;
   const failedRequest =
     props.failedRequest !== undefined ? props.failedRequest : storeFailed;
   const title = props.title ?? `Memory Map (${total} KB)`;
@@ -92,6 +96,22 @@ export function MemoryBar(props: MemoryBarProps) {
             role="status"
           >
             Coalescing: <strong>{mergeLabel}</strong>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {moveLabel && (
+          <motion.div
+            key={`move-${moveLabel}`}
+            className="move-label-pill"
+            initial={reduceMotion ? false : { opacity: 0, x: 10 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={reduceMotion ? undefined : { opacity: 0, x: -10 }}
+            transition={{ duration: reduceMotion ? 0 : 0.2 }}
+            role="status"
+          >
+            {moveLabel}
           </motion.div>
         )}
       </AnimatePresence>
