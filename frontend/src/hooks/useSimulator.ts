@@ -8,6 +8,7 @@ import type {
   LessonId,
   PlaybackMode,
   Policy,
+  RaceDemoResult,
   SimEvent,
   Snapshot,
   TerminateResult,
@@ -31,6 +32,12 @@ export interface LivePolicyRun {
   initial: Snapshot;
   events: SimEvent[];
   result: AllocateResult;
+  finalSnapshot: Snapshot;
+}
+
+export interface LiveRaceRun {
+  events: SimEvent[];
+  result: RaceDemoResult;
   finalSnapshot: Snapshot;
 }
 
@@ -108,7 +115,8 @@ export function useSimulator() {
         view === "L3" ||
         view === "L4" ||
         view === "L5" ||
-        view === "L6")
+        view === "L6" ||
+        view === "L7")
     ) {
       try {
         const res = await fetch(`/api/scenario/${view}`, { method: "POST" });
@@ -375,6 +383,80 @@ export function useSimulator() {
     [],
   );
 
+  const setUnsafeMode = useCallback(async (enabled: boolean): Promise<boolean> => {
+    if (USE_MOCK) return true;
+    try {
+      const res = await fetch("/api/unsafe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled }),
+      });
+      if (res.ok) {
+        await refreshSnapshot();
+      }
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }, [refreshSnapshot]);
+
+  const runL7LiveDemo = useCallback(
+    async (
+      mode: "unsafe" | "safe",
+      threads = 2,
+      size = 200,
+    ): Promise<LiveRaceRun | null> => {
+      if (USE_MOCK) return null;
+
+      const captured: SimEvent[] = [];
+      captureSinkRef.current = captured;
+
+      try {
+        const res = await fetch("/api/unsafe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            enabled: mode === "unsafe",
+            runDemo: true,
+            threads,
+            size,
+          }),
+        });
+        const body = (await res.json()) as {
+          unsafe?: boolean;
+          racesDetected?: number;
+          consistent?: boolean;
+          error?: string;
+        };
+
+        await new Promise<void>((resolve) => {
+          window.setTimeout(resolve, 160);
+        });
+        captureSinkRef.current = null;
+
+        const snapRes = await fetch("/api/snapshot");
+        if (!snapRes.ok) return null;
+        const finalSnapshot = (await snapRes.json()) as Snapshot;
+
+        return {
+          events: captured,
+          result: {
+            ok: res.ok,
+            unsafe: body.unsafe,
+            racesDetected: body.racesDetected,
+            consistent: body.consistent,
+            error: body.error,
+          },
+          finalSnapshot,
+        };
+      } catch {
+        captureSinkRef.current = null;
+        return null;
+      }
+    },
+    [],
+  );
+
   const loadScenario = useCallback(async (scenarioId: string): Promise<boolean> => {
     if (USE_MOCK) return false;
     wsQueueRef.current = [];
@@ -622,6 +704,8 @@ export function useSimulator() {
     terminateProcess,
     runCompact,
     setAutoCompact,
+    setUnsafeMode,
+    runL7LiveDemo,
     loadScenario,
     initPool,
     refreshSnapshot,

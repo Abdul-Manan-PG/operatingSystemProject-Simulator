@@ -4,42 +4,35 @@
     "total": 1000,
     "policy": "FIRST_FIT",
     "blocks": [
-      { "id": 1, "start": 0, "size": 300, "state": "FREE", "pid": 0 },
-      { "id": 2, "start": 300, "size": 700, "state": "FREE", "pid": 0 }
+      { "id": 1, "start": 0, "size": 1000, "state": "FREE", "pid": 0 }
     ]
   },
   "events": [
-    {
-      "seq": 1,
-      "t": 1734700006000,
-      "type": "MUTEX_LOCK",
-      "kind": "state",
-      "pid": 301,
-      "data": { "thread": "P301" }
-    },
-    {
-      "seq": 2,
-      "t": 1734700006050,
-      "type": "MUTEX_WAIT",
-      "kind": "state",
-      "pid": 302,
-      "data": { "thread": "P302", "holder": "P301" }
-    },
-    {
-      "seq": 3,
-      "t": 1734700006120,
-      "type": "MUTEX_UNLOCK",
-      "kind": "state",
-      "pid": 301,
-      "data": { "thread": "P301" }
-    },
-    {
-      "seq": 4,
-      "t": 1734700006220,
-      "type": "RACE_DETECTED",
-      "kind": "state",
-      "pid": 0,
-      "data": { "kind": "OVERLAP", "blockIds": [1] }
-    }
-  ]
+    { "seq": 1, "t": 1734700006000, "type": "MUTEX_LOCK", "kind": "state", "pid": 301, "data": { "thread": "P301" } },
+    { "seq": 2, "t": 1734700006050, "type": "MUTEX_WAIT", "kind": "state", "pid": 302, "data": { "thread": "P302", "holder": "P301" } },
+    { "seq": 3, "t": 1734700006120, "type": "MUTEX_UNLOCK", "kind": "state", "pid": 301, "data": { "thread": "P301" } },
+    { "seq": 4, "t": 1734700006220, "type": "RACE_DETECTED", "kind": "state", "pid": 0, "data": { "kind": "OVERLAP", "blockIds": [2, 3] } }
+  ],
+  "raceTracks": {
+    "unsafe": [
+      { "seq": 1, "t": 1734700006000, "type": "REQUEST_CREATED", "kind": "state", "pid": 301, "data": { "pid": 301, "size": 200 } },
+      { "seq": 2, "t": 1734700006005, "type": "REQUEST_CREATED", "kind": "state", "pid": 302, "data": { "pid": 302, "size": 200 } },
+      { "seq": 3, "t": 1734700006040, "type": "BLOCK_SPLIT", "kind": "state", "pid": 301, "data": { "blockId": 1, "usedId": 2, "remainderId": 0, "pid": 301, "usedSize": 200, "remSize": 800 } },
+      { "seq": 4, "t": 1734700006045, "type": "BLOCK_SPLIT", "kind": "state", "pid": 302, "data": { "blockId": 1, "usedId": 3, "remainderId": 0, "pid": 302, "usedSize": 200, "remSize": 800 } },
+      { "seq": 5, "t": 1734700006080, "type": "RACE_DETECTED", "kind": "state", "pid": 0, "data": { "kind": "OVERLAP", "blockIds": [2, 3] } },
+      { "seq": 6, "t": 1734700006100, "type": "STATS_UPDATED", "kind": "state", "pid": 0, "data": { "used": 400, "free": 1000, "freeBlocks": 1, "largestFree": 1000, "extFrag": 0.0, "allocOk": 2, "allocFail": 0, "compactions": 0 } }
+    ],
+    "safe": [
+      { "seq": 1, "t": 1734700006000, "type": "REQUEST_CREATED", "kind": "state", "pid": 301, "data": { "pid": 301, "size": 200 } },
+      { "seq": 2, "t": 1734700006005, "type": "REQUEST_CREATED", "kind": "state", "pid": 302, "data": { "pid": 302, "size": 200 } },
+      { "seq": 3, "t": 1734700006020, "type": "MUTEX_LOCK", "kind": "state", "pid": 301, "data": { "thread": "P301" } },
+      { "seq": 4, "t": 1734700006025, "type": "MUTEX_WAIT", "kind": "state", "pid": 302, "data": { "thread": "P302", "holder": "P301" } },
+      { "seq": 5, "t": 1734700006060, "type": "BLOCK_SPLIT", "kind": "state", "pid": 301, "data": { "blockId": 1, "usedId": 2, "remainderId": 3, "pid": 301, "usedSize": 200, "remSize": 800 } },
+      { "seq": 6, "t": 1734700006090, "type": "MUTEX_UNLOCK", "kind": "state", "pid": 301, "data": { "thread": "P301" } },
+      { "seq": 7, "t": 1734700006110, "type": "MUTEX_LOCK", "kind": "state", "pid": 302, "data": { "thread": "P302" } },
+      { "seq": 8, "t": 1734700006140, "type": "BLOCK_SPLIT", "kind": "state", "pid": 302, "data": { "blockId": 3, "usedId": 4, "remainderId": 5, "pid": 302, "usedSize": 200, "remSize": 600 } },
+      { "seq": 9, "t": 1734700006170, "type": "MUTEX_UNLOCK", "kind": "state", "pid": 302, "data": { "thread": "P302" } },
+      { "seq": 10, "t": 1734700006200, "type": "STATS_UPDATED", "kind": "state", "pid": 0, "data": { "used": 400, "free": 600, "freeBlocks": 1, "largestFree": 600, "extFrag": 0.0, "allocOk": 2, "allocFail": 0, "compactions": 0 } }
+    ]
+  }
 }
