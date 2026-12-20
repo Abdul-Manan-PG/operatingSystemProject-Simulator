@@ -68,6 +68,7 @@ const handlers: Record<EventType, EventHandler> = {
     const size = asNumber(e.data.size);
     ctx.store().setRequestToken({ pid: e.pid, size });
     ctx.store().setMergeLabel(null);
+    ctx.store().setMoveLabel(null);
     ctx.store().setFailedRequest(null);
     ctx.store().setBanner(null);
     ctx.store().setCaption(`Process P${e.pid} requests ${size} KB.`);
@@ -234,29 +235,44 @@ const handlers: Record<EventType, EventHandler> = {
     ctx.store().setMergeLabel(null);
   },
   COMPACT_START: async (e, ctx) => {
+    const toMove = asNumber(e.data.blocksToMove);
+    ctx.store().setFailedRequest(null);
+    ctx.store().setMoveLabel(null);
     ctx.store().setBanner("Compaction: allocation paused");
     ctx
       .store()
-      .setCaption(`Compacting pool (${asNumber(e.data.blocksToMove)} blocks to relocate)...`);
-    await ctx.wait(1);
+      .setCaption(
+        toMove > 0
+          ? `Compacting pool (${toMove} block(s) to relocate)...`
+          : "Pool is already compact (0 blocks to move).",
+      );
+    await ctx.wait(0.9);
   },
   BLOCK_MOVED: async (e, ctx) => {
     const blockId = asNumber(e.data.blockId);
+    const from = asNumber(e.data.from);
     const to = asNumber(e.data.to);
+    ctx.store().setMoveLabel(`Relocating P${e.pid}: ${from} → ${to}`);
     ctx.store().moveBlock(blockId, to);
     ctx
       .store()
-      .setCaption(`Relocated block #${blockId} from ${asNumber(e.data.from)} to ${to}.`);
+      .setCaption(`Relocated block #${blockId} (P${e.pid}) from ${from} to ${to}.`);
     await ctx.wait(1);
+    ctx.store().clearBlockFx(blockId);
   },
   COMPACT_END: async (e, ctx) => {
     const freeStart = asNumber(e.data.freeStart);
     const freeSize = asNumber(e.data.freeSize);
     ctx.store().compactEnd(freeStart, freeSize);
+    ctx.store().setMoveLabel(null);
     ctx
       .store()
-      .setCaption(`Compaction done: one ${freeSize} KB free block at ${freeStart}.`);
-    await ctx.wait(1);
+      .setCaption(
+        freeSize > 0
+          ? `Compaction complete: consolidated ${freeSize} KB free block at ${freeStart}.`
+          : "Compaction complete: pool is full.",
+      );
+    await ctx.wait(0.8);
   },
   RACE_DETECTED: async (e, ctx) => {
     const ids = asNumberArray(e.data.blockIds);

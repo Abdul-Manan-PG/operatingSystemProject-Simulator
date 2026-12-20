@@ -38,6 +38,7 @@ const initialVisualState = (): VisualState => ({
   stats: emptyStats(1000),
   processes: [],
   unsafe: false,
+  autoCompact: false,
   banner: null,
   seq: 0,
 });
@@ -54,6 +55,7 @@ interface SimulatorStore {
   caption: string;
   requestToken: RequestToken | null;
   mergeLabel: string | null;
+  moveLabel: string | null;
   failedRequest: FailedRequestInfo | null;
 
   setActiveView: (view: ViewId) => void;
@@ -65,7 +67,9 @@ interface SimulatorStore {
   setCaption: (text: string) => void;
   setRequestToken: (token: RequestToken | null) => void;
   setMergeLabel: (label: string | null) => void;
+  setMoveLabel: (label: string | null) => void;
   setFailedRequest: (info: FailedRequestInfo | null) => void;
+  setAutoCompact: (enabled: boolean) => void;
 
   loadInitialState: (
     total: number,
@@ -117,6 +121,7 @@ export const useSimulatorStore = create<SimulatorStore>((set) => ({
   caption: "Press Play or Step to begin playback.",
   requestToken: null,
   mergeLabel: null,
+  moveLabel: null,
   failedRequest: null,
 
   setActiveView: (activeView) => set({ activeView }),
@@ -128,7 +133,10 @@ export const useSimulatorStore = create<SimulatorStore>((set) => ({
   setCaption: (caption) => set({ caption }),
   setRequestToken: (requestToken) => set({ requestToken }),
   setMergeLabel: (mergeLabel) => set({ mergeLabel }),
+  setMoveLabel: (moveLabel) => set({ moveLabel }),
   setFailedRequest: (failedRequest) => set({ failedRequest }),
+  setAutoCompact: (autoCompact) =>
+    set((state) => ({ visual: { ...state.visual, autoCompact } })),
 
   loadInitialState: (total, blocks, policy = "FIRST_FIT", queueCap = 5) =>
     set(() => {
@@ -164,12 +172,14 @@ export const useSimulatorStore = create<SimulatorStore>((set) => ({
           },
           processes: [],
           unsafe: false,
+          autoCompact: false,
           banner: null,
           seq: 0,
         },
         eventLog: [],
         requestToken: null,
         mergeLabel: null,
+        moveLabel: null,
         failedRequest: null,
         caption: "Ready. Press Play or Step to run this lesson.",
       };
@@ -192,6 +202,7 @@ export const useSimulatorStore = create<SimulatorStore>((set) => ({
         },
         processes: snap.processes.map((p) => ({ ...p })),
         unsafe: snap.unsafe,
+        autoCompact: snap.autoCompact ?? state.visual.autoCompact,
         seq: snap.seq,
       },
       mode: snap.mode,

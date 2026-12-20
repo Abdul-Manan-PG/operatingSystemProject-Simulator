@@ -4,6 +4,7 @@ import { playEvent } from "../engine/EventPlayer";
 import { useSimulatorStore } from "../store/useSimulatorStore";
 import type {
   AllocateResult,
+  CompactResult,
   LessonId,
   PlaybackMode,
   Policy,
@@ -84,6 +85,7 @@ export function useSimulator() {
     store.setIsPlaying(false);
     store.setRequestToken(null);
     store.setMergeLabel(null);
+    store.setMoveLabel(null);
     store.setFailedRequest(null);
     store.setBanner(null);
 
@@ -99,7 +101,14 @@ export function useSimulator() {
       return;
     }
 
-    if (!USE_MOCK && (view === "L1" || view === "L2" || view === "L3" || view === "L4")) {
+    if (
+      !USE_MOCK &&
+      (view === "L1" ||
+        view === "L2" ||
+        view === "L3" ||
+        view === "L4" ||
+        view === "L5")
+    ) {
       try {
         const res = await fetch(`/api/scenario/${view}`, { method: "POST" });
         if (res.ok) {
@@ -307,6 +316,57 @@ export function useSimulator() {
     [refreshSnapshot],
   );
 
+  const runCompact = useCallback(async (): Promise<CompactResult> => {
+    if (USE_MOCK) {
+      return {
+        ok: false,
+        error:
+          "Live compaction runs against the Linux C backend. Use Play/Step in Mock Mode.",
+      };
+    }
+
+    try {
+      const res = await fetch("/api/compact", { method: "POST" });
+      const body = (await res.json()) as {
+        compacted?: boolean;
+        blocksMoved?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        return {
+          ok: false,
+          error: body.error ?? `Compaction failed (${res.status})`,
+        };
+      }
+      await refreshSnapshot();
+      return {
+        ok: true,
+        compacted: body.compacted,
+        blocksMoved: body.blocksMoved,
+      };
+    } catch {
+      return { ok: false, error: "Could not reach backend server." };
+    }
+  }, [refreshSnapshot]);
+
+  const setAutoCompact = useCallback(
+    async (enabled: boolean): Promise<boolean> => {
+      useSimulatorStore.getState().setAutoCompact(enabled);
+      if (USE_MOCK) return true;
+      try {
+        const res = await fetch("/api/compact", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ autoCompact: enabled }),
+        });
+        return res.ok;
+      } catch {
+        return false;
+      }
+    },
+    [],
+  );
+
   const loadScenario = useCallback(async (scenarioId: string): Promise<boolean> => {
     if (USE_MOCK) return false;
     wsQueueRef.current = [];
@@ -314,6 +374,7 @@ export function useSimulator() {
     store.setIsPlaying(false);
     store.setRequestToken(null);
     store.setMergeLabel(null);
+    store.setMoveLabel(null);
     store.setFailedRequest(null);
     store.setBanner(null);
 
@@ -533,6 +594,8 @@ export function useSimulator() {
     changeSpeed,
     allocateProcess,
     terminateProcess,
+    runCompact,
+    setAutoCompact,
     loadScenario,
     initPool,
     refreshSnapshot,

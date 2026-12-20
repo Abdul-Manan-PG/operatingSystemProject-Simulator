@@ -100,6 +100,7 @@ export interface Snapshot {
   processes: ProcessInfo[];
   mode: PlaybackMode;
   unsafe: boolean;
+  autoCompact?: boolean;
   seq: number;
 }
 
@@ -131,6 +132,7 @@ export interface VisualState {
   stats: Stats;
   processes: ProcessInfo[];
   unsafe: boolean;
+  autoCompact: boolean;
   banner: string | null;
   seq: number;
 }
@@ -163,6 +165,13 @@ export interface TerminateResult {
   freed?: boolean;
   pid?: number;
   blocksFreed?: number;
+  error?: string;
+}
+
+export interface CompactResult {
+  ok: boolean;
+  compacted?: boolean;
+  blocksMoved?: number;
   error?: string;
 }
 

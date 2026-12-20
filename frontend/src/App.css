@@ -911,3 +911,18 @@
   padding: 0.25rem 0.55rem;
   font-size: 0.75rem;
 }
+
+/* Phase 4: Compaction relocation pill */
+.move-label-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.5rem;
+  padding: 0.32rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--warn);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
