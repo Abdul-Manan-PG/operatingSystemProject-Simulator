@@ -438,7 +438,7 @@ static void handle_post_scenario(struct mg_connection *c,
         strcmp(id, "L3-left") == 0 || strcmp(id, "L3-right") == 0 ||
         strcmp(id, "L3-both") == 0 || strcmp(id, "L4") == 0 ||
         strcmp(id, "L5") == 0 || strcmp(id, "L5-s06") == 0 ||
-        strcmp(id, "L6") == 0) {
+        strcmp(id, "L6") == 0 || strcmp(id, "L7") == 0) {
         threads_wait_idle(ctx);
         int qcap = (strcmp(id, "L6") == 0) ? 3 : QUEUE_CAP;
         (void)queue_reset_cap(&ctx->queue, qcap);
@@ -452,7 +452,7 @@ static void handle_post_scenario(struct mg_connection *c,
         return;
     }
 
-    if (strcmp(id, "L7") == 0 || strcmp(id, "L8") == 0) {
+    if (strcmp(id, "L8") == 0) {
         send_error(c, 501, "NOT_IMPLEMENTED",
                    "Scenario preset is scheduled for a later phase");
         return;
@@ -566,12 +566,46 @@ static void handle_post_unsafe(struct mg_connection *c,
         return;
     }
     int enabled = cJSON_IsTrue(enabled_item) ? 1 : 0;
+
+    const cJSON *run_item = cJSON_GetObjectItemCaseSensitive(body, "runDemo");
+    bool run_demo = (run_item != NULL && cJSON_IsBool(run_item) && cJSON_IsTrue(run_item));
+
+    int threads = 2;
+    const cJSON *threads_item = cJSON_GetObjectItemCaseSensitive(body, "threads");
+    if (threads_item != NULL && is_valid_int_json(threads_item)) {
+        threads = threads_item->valueint;
+    }
+
+    int req_size = 200;
+    const cJSON *size_item = cJSON_GetObjectItemCaseSensitive(body, "size");
+    if (size_item != NULL && is_valid_int_json(size_item) && size_item->valueint > 0) {
+        req_size = size_item->valueint;
+    }
     cJSON_Delete(body);
 
+    if (!run_demo) {
+        pool_set_unsafe(&ctx->pool, enabled);
+        cJSON *resp = cJSON_CreateObject();
+        cJSON_AddBoolToObject(resp, "unsafe", enabled != 0);
+        send_json_obj(c, 200, resp);
+        cJSON_Delete(resp);
+        return;
+    }
+
+    threads_wait_idle(ctx);
+    (void)pool_load_scenario(&ctx->pool, "L7");
     pool_set_unsafe(&ctx->pool, enabled);
+
+    int violations = pool_run_race_demo(&ctx->pool, threads, req_size, enabled);
+    if (violations == 0) {
+        proc_table_sync_from_pool(&ctx->processes, &ctx->pool);
+    }
 
     cJSON *resp = cJSON_CreateObject();
     cJSON_AddBoolToObject(resp, "unsafe", enabled != 0);
+    cJSON_AddBoolToObject(resp, "ranDemo", 1);
+    cJSON_AddNumberToObject(resp, "racesDetected", violations > 0 ? violations : 0);
+    cJSON_AddBoolToObject(resp, "consistent", violations == 0 ? 1 : 0);
     send_json_obj(c, 200, resp);
     cJSON_Delete(resp);
 }
@@ -888,8 +922,8 @@ int api_run_cli(SimContext *ctx) {
             printf("Policy switched to %s.\n", policy_to_string(pol));
         } else if (choice == 8) {
             int schoice = 0;
-            if (!read_int_line("Scenario (1=L1, 2=L2, 3=L3, 4=L4, 5=L5, 6=L5-s06, 7=L6): ", &schoice) ||
-                (schoice < 1 || schoice > 7)) {
+            if (!read_int_line("Scenario (1=L1, 2=L2, 3=L3, 4=L4, 5=L5, 6=L5-s06, 7=L6, 8=L7): ", &schoice) ||
+                (schoice < 1 || schoice > 8)) {
                 printf("Invalid scenario choice.\n");
                 continue;
             }
@@ -898,7 +932,8 @@ int api_run_cli(SimContext *ctx) {
                             : (schoice == 3) ? "L3"
                             : (schoice == 4) ? "L4"
                             : (schoice == 5) ? "L5"
-                            : (schoice == 6) ? "L5-s06" : "L6";
+                            : (schoice == 6) ? "L5-s06"
+                            : (schoice == 7) ? "L6" : "L7";
             threads_wait_idle(ctx);
             (void)queue_reset_cap(&ctx->queue, (schoice == 7) ? 3 : QUEUE_CAP);
             if (pool_load_scenario(&ctx->pool, sid) == 0) {

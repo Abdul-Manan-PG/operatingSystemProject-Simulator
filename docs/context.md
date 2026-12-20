@@ -102,6 +102,7 @@ typedef struct {
     int next_block_id;
     int unsafe_mode;          // L7: disables lock, adds race window
     int auto_compact;         // F4: compact and retry once on FRAGMENTED (S-06)
+    char lock_holder[32];     // active mutex holder name for MUTEX_WAIT
     EventBus *events;         // optional event bus (NULL-safe for unit tests, R-C7)
 } MemoryPool;
 
@@ -131,7 +132,8 @@ int     pool_free_ex(MemoryPool *p, int pid);           // frees & coalesces; re
 void    pool_free(MemoryPool *p, int pid);              // frees and coalesces
 int     pool_compact_ex(MemoryPool *p);                 // returns blocks relocated (>=0), -1 on error
 void    pool_compact(MemoryPool *p);
-void    pool_set_auto_compact(MemoryPool *p, int enabled);
+bool    pool_validate_and_emit(const MemoryPool *p);    // emits RACE_DETECTED on violation
+int     pool_run_race_demo(MemoryPool *p, int num_threads, int req_size, int unsafe_flag);
 void    pool_snapshot(MemoryPool *p, Snapshot *out);    // copy taken under lock
 
 void    queue_init(RequestQueue *q);
@@ -170,7 +172,7 @@ void    pace(void);                                     // play / step / fast
 | POST | `/api/mode` | `{mode}` | `play`, `step` or `fast` |
 | POST | `/api/speed` | `{ms}` | Pace delay |
 | POST | `/api/step` | | Release one step |
-| POST | `/api/unsafe` | `{enabled}` | Toggle unsafe mode (L7) |
+| POST | `/api/unsafe` | `{enabled, runDemo?, threads?, size?}` | Toggle unsafe mode or run S-08 race demo (L7) |
 | POST | `/api/scenario/:id` | | Load a lesson's starting state |
 | POST | `/api/compare` | `{seed, n}` | Run workload under all policies |
 | GET | `/api/snapshot` | | Full current state |

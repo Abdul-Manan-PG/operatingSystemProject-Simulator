@@ -136,6 +136,8 @@ typedef struct {
     int next_block_id;
     int unsafe_mode;      /* L7: disables lock, adds race window (R-C20) */
     int auto_compact;     /* F4: if non-zero, compact and retry once on FRAGMENTED */
+    pthread_mutex_t holder_lock; /* guards lock_holder for TSan-clean MUTEX_WAIT */
+    char lock_holder[32]; /* name of thread currently holding p->lock */
     EventBus *events;     /* optional event bus pointer (NULL-safe for unit tests, R-C7) */
 } MemoryPool;
 
@@ -262,6 +264,9 @@ void pool_destroy(MemoryPool *p);
 void pool_snapshot(SimContext *ctx, Snapshot *out);
 /* Checks invariants R-M1..R-M6. Caller must hold p->lock unless single-threaded. */
 bool pool_validate(const MemoryPool *p);
+/* Checks OVERLAP and TOTAL_MISMATCH; emits EV_RACE_DETECTED on violation.
+ * Caller must hold p->lock unless single-threaded (e.g. after demo threads join). */
+bool pool_validate_and_emit(const MemoryPool *p);
 /* Updates allocation policy under p->lock. Applies to subsequent requests only. */
 void pool_set_policy(MemoryPool *p, Policy pol);
 /* Toggles unsafe_mode flag under p->lock (L7 only, R-C20). */
@@ -271,8 +276,8 @@ void pool_set_auto_compact(MemoryPool *p, int enabled);
 /* Attaches optional EventBus pointer to pool under p->lock (NULL-safe). */
 void pool_set_event_bus(MemoryPool *p, EventBus *bus);
 /* Resets pool to a predefined lesson preset ("L1", "L2", "L3", "L3-none",
- * "L3-left", "L3-right", "L3-both", "L4", "L5", "L5-s06", "L6") under p->lock.
- * Preserves policy, unsafe_mode, and events pointer. Returns 0 on ok, -1 otherwise. */
+ * "L3-left", "L3-right", "L3-both", "L4", "L5", "L5-s06", "L6", "L7") under p->lock.
+ * Preserves policy and events pointer. Returns 0 on ok, -1 otherwise. */
 int  pool_load_scenario(MemoryPool *p, const char *scenario_id);
 const char *policy_to_string(Policy pol);
 bool policy_from_string(const char *str, Policy *out);
@@ -330,6 +335,10 @@ int  threads_spawn_process(SimContext *ctx, int pid, int size, int hold_ms);
 void threads_reap_finished(SimContext *ctx);
 /* Joins all active producer threads and waits until queue drains to 0. */
 void threads_wait_idle(SimContext *ctx);
+/* Runs the S-08 multi-threaded race demo (safe or unsafe gated by p->unsafe_mode).
+ * Returns number of invariant violations detected (0 in safe mode, >0 in unsafe mode),
+ * or -1 on invalid arguments / unsafe_mode disabled. */
+int  pool_run_race_demo(MemoryPool *p, int num_threads, int req_size, int unsafe_flag);
 
 /* process.c — PID lifecycle table (F3) */
 /* Initializes process table mutex and clears entries. Returns 0 on success. */
