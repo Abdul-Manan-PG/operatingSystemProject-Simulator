@@ -1,6 +1,6 @@
 CC            = gcc
 CFLAGS        = -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wpedantic -g -pthread -Iinclude -Ivendor
-VENDOR_CFLAGS = -std=c11 -D_POSIX_C_SOURCE=200809L -g -pthread -Ivendor
+VENDOR_CFLAGS = -std=gnu11 -D_GNU_SOURCE -g -pthread -Ivendor
 LDFLAGS       = -pthread
 
 APP_SRC    = $(wildcard src/*.c) main.c
