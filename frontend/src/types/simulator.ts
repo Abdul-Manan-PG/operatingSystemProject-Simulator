@@ -185,6 +185,25 @@ export interface RaceDemoResult {
   error?: string;
 }
 
+export interface CompareMetrics {
+  policy: Policy;
+  allocOk: number;
+  failures: number;
+  peakExtFrag: number;
+  compactions: number;
+  avgAllocTimeUs: number;
+  finalUsed: number;
+  finalFree: number;
+}
+
+export interface CompareResponse {
+  seed: number;
+  n: number;
+  poolSize: number;
+  autoCompact: boolean;
+  results: CompareMetrics[];
+}
+
 export interface MockLessonFile {
   lesson: LessonId;
   initial: {

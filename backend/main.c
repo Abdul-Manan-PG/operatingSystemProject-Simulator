@@ -34,6 +34,7 @@ static void print_usage(const char *prog) {
     printf("  --policy <first|best|worst>  Allocation policy (default: first)\n");
     printf("  --seed <N>              Random seed for workloads (default: 42)\n");
     printf("  --cli                   Run terminal CLI fallback instead of HTTP server\n");
+    printf("  --demo                  Run the scripted 9-step S-15 demo and exit\n");
     printf("  --help                  Show this help message\n");
 }
 
@@ -43,6 +44,7 @@ int main(int argc, char **argv) {
     Policy policy = FIRST_FIT;
     int seed = 42;
     bool cli_mode = false;
+    bool demo_mode = false;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0) {
@@ -50,6 +52,8 @@ int main(int argc, char **argv) {
             return 0;
         } else if (strcmp(argv[i], "--cli") == 0) {
             cli_mode = true;
+        } else if (strcmp(argv[i], "--demo") == 0) {
+            demo_mode = true;
         } else if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
             if (!parse_positive_int(argv[++i], 1, 65535, &port)) {
                 fprintf(stderr, "Error: invalid --port value\n");
@@ -118,6 +122,8 @@ int main(int argc, char **argv) {
     if (threads_start_allocator(&ctx) != 0) {
         fprintf(stderr, "Error: threads_start_allocator failed\n");
         rc = 1;
+    } else if (demo_mode) {
+        rc = (api_run_cli_demo(&ctx) == 0) ? 0 : 1;
     } else if (cli_mode) {
         rc = (api_run_cli(&ctx) == 0) ? 0 : 1;
     } else {

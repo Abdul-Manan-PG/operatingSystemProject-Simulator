@@ -511,6 +511,13 @@ int pool_load_scenario(MemoryPool *p, const char *scenario_id) {
         next_id      = 2;
         alloc_ok     = 0;
         auto_compact = 0;
+    } else if (strcmp(scenario_id, "L8") == 0) {
+        specs        = l1_specs;
+        count        = sizeof(l1_specs) / sizeof(l1_specs[0]);
+        total_size   = 1000;
+        next_id      = 2;
+        alloc_ok     = 0;
+        auto_compact = 0;
     } else {
         return -1;
     }
@@ -535,8 +542,11 @@ int pool_load_scenario(MemoryPool *p, const char *scenario_id) {
     p->auto_compact  = auto_compact;
     if (strcmp(scenario_id, "L7") == 0) {
         p->unsafe_mode = 0;
+    } else if (strcmp(scenario_id, "L8") == 0) {
+        p->unsafe_mode = 0;
+        p->policy      = FIRST_FIT;
     }
-    /* Preserve p->policy and p->events. */
+    /* Preserve p->policy and p->events for non-L8 presets. */
 
     (void)pthread_mutex_unlock(&p->lock);
     return 0;

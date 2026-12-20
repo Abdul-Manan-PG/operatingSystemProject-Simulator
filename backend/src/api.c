@@ -438,7 +438,8 @@ static void handle_post_scenario(struct mg_connection *c,
         strcmp(id, "L3-left") == 0 || strcmp(id, "L3-right") == 0 ||
         strcmp(id, "L3-both") == 0 || strcmp(id, "L4") == 0 ||
         strcmp(id, "L5") == 0 || strcmp(id, "L5-s06") == 0 ||
-        strcmp(id, "L6") == 0 || strcmp(id, "L7") == 0) {
+        strcmp(id, "L6") == 0 || strcmp(id, "L7") == 0 ||
+        strcmp(id, "L8") == 0) {
         threads_wait_idle(ctx);
         int qcap = (strcmp(id, "L6") == 0) ? 3 : QUEUE_CAP;
         (void)queue_reset_cap(&ctx->queue, qcap);
@@ -449,12 +450,6 @@ static void handle_post_scenario(struct mg_connection *c,
         proc_table_sync_from_pool(&ctx->processes, &ctx->pool);
         emit_snapshot_stats_event(ctx);
         handle_get_snapshot(c, ctx);
-        return;
-    }
-
-    if (strcmp(id, "L8") == 0) {
-        send_error(c, 501, "NOT_IMPLEMENTED",
-                   "Scenario preset is scheduled for a later phase");
         return;
     }
 
@@ -610,6 +605,99 @@ static void handle_post_unsafe(struct mg_connection *c,
     cJSON_Delete(resp);
 }
 
+static void handle_post_compare(struct mg_connection *c,
+                                const struct mg_http_message *hm) {
+    int seed = 42;
+    int n = 50;
+    int pool_size = 1000;
+    int auto_compact = 0;
+
+    if (hm->body.len > 0) {
+        cJSON *body = parse_body_json(c, hm);
+        if (body == NULL) {
+            return;
+        }
+
+        const cJSON *seed_item = cJSON_GetObjectItemCaseSensitive(body, "seed");
+        if (seed_item != NULL) {
+            if (!is_valid_int_json(seed_item) || seed_item->valueint < 0) {
+                cJSON_Delete(body);
+                send_error(c, 400, "BAD_REQUEST",
+                           "Field 'seed' must be a non-negative integer");
+                return;
+            }
+            seed = seed_item->valueint;
+        }
+
+        const cJSON *n_item = cJSON_GetObjectItemCaseSensitive(body, "n");
+        if (n_item != NULL) {
+            if (!is_valid_int_json(n_item) || n_item->valueint < 1 || n_item->valueint > 500) {
+                cJSON_Delete(body);
+                send_error(c, 400, "BAD_REQUEST",
+                           "Field 'n' must be an integer between 1 and 500");
+                return;
+            }
+            n = n_item->valueint;
+        }
+
+        const cJSON *pool_item = cJSON_GetObjectItemCaseSensitive(body, "poolSize");
+        if (pool_item != NULL) {
+            if (!is_valid_int_json(pool_item) || pool_item->valueint < 100 ||
+                pool_item->valueint > 1000000) {
+                cJSON_Delete(body);
+                send_error(c, 400, "BAD_REQUEST",
+                           "Field 'poolSize' must be an integer between 100 and 1000000");
+                return;
+            }
+            pool_size = pool_item->valueint;
+        }
+
+        const cJSON *auto_item = cJSON_GetObjectItemCaseSensitive(body, "autoCompact");
+        if (auto_item != NULL) {
+            if (!cJSON_IsBool(auto_item)) {
+                cJSON_Delete(body);
+                send_error(c, 400, "BAD_REQUEST",
+                           "Field 'autoCompact' must be a boolean");
+                return;
+            }
+            auto_compact = cJSON_IsTrue(auto_item) ? 1 : 0;
+        }
+
+        cJSON_Delete(body);
+    }
+
+    CompareResult res;
+    if (pool_run_compare((unsigned int)seed, n, pool_size, auto_compact, &res) != 0) {
+        send_error(c, 500, "INTERNAL", "Policy comparison failed");
+        return;
+    }
+
+    cJSON *resp = cJSON_CreateObject();
+    cJSON_AddNumberToObject(resp, "seed", (double)res.seed);
+    cJSON_AddNumberToObject(resp, "n", res.n);
+    cJSON_AddNumberToObject(resp, "poolSize", res.pool_size);
+    cJSON_AddBoolToObject(resp, "autoCompact", res.auto_compact != 0);
+
+    cJSON *arr = cJSON_CreateArray();
+    for (int i = 0; i < 3; i++) {
+        const CompareMetrics *m = &res.results[i];
+        cJSON *row = cJSON_CreateObject();
+        cJSON_AddStringToObject(row, "policy", policy_to_string(m->policy));
+        cJSON_AddNumberToObject(row, "allocOk", m->alloc_ok);
+        cJSON_AddNumberToObject(row, "failures", m->failures);
+        cJSON_AddNumberToObject(row, "peakExtFrag", m->peak_ext_frag);
+        cJSON_AddNumberToObject(row, "compactions", m->compactions);
+        cJSON_AddNumberToObject(row, "avgAllocTimeUs", m->avg_alloc_time_us);
+        cJSON_AddNumberToObject(row, "finalUsed", m->final_used);
+        cJSON_AddNumberToObject(row, "finalFree", m->final_free);
+        cJSON_AddItemToArray(arr, row);
+    }
+    cJSON_AddItemToObject(resp, "results", arr);
+
+    send_json_obj(c, 200, resp);
+    cJSON_Delete(resp);
+}
+
 static bool is_method(const struct mg_http_message *hm, const char *method) {
     return mg_strcmp(hm->method, mg_str(method)) == 0;
 }
@@ -679,10 +767,9 @@ static void http_handler(struct mg_connection *c,
         return;
     }
 
-    /* Phase 7 endpoint declared in docs/context.md §6 */
+    /* Phase 7 policy comparison endpoint (docs/context.md §6) */
     if (is_method(hm, "POST") && mg_match(hm->uri, mg_str("/api/compare"), NULL)) {
-        send_error(c, 501, "NOT_IMPLEMENTED",
-                   "Endpoint is scheduled for a later phase");
+        handle_post_compare(c, hm);
         return;
     }
 
@@ -812,12 +899,143 @@ static bool read_int_line(const char *prompt, int *out) {
     return true;
 }
 
+static void print_compare_table(const CompareResult *res) {
+    printf("\nPolicy Comparison (seed=%u, n=%d, pool=%d KB, autoCompact=%s):\n",
+           res->seed, res->n, res->pool_size, res->auto_compact ? "true" : "false");
+    printf("  %-10s  %7s  %8s  %10s  %11s  %12s  %9s\n",
+           "Policy", "AllocOK", "Failures", "PeakFrag%", "Compactions", "AvgAlloc(us)", "Used/Free");
+    for (int i = 0; i < 3; i++) {
+        const CompareMetrics *m = &res->results[i];
+        printf("  %-10s  %7d  %8d  %9.1f%%  %11d  %12.2f  %4d/%-4d\n",
+               policy_to_string(m->policy),
+               m->alloc_ok,
+               m->failures,
+               m->peak_ext_frag * 100.0,
+               m->compactions,
+               m->avg_alloc_time_us,
+               m->final_used,
+               m->final_free);
+    }
+}
+
+int api_run_cli_demo(SimContext *ctx) {
+    if (ctx == NULL) {
+        return -1;
+    }
+
+    PlaybackMode prev_mode = event_bus_get_mode(&ctx->events);
+    event_bus_set_mode(&ctx->events, MODE_FAST);
+
+    printf("============================================================\n");
+    printf("  Memory Allocation & Synchronization Simulator\n");
+    printf("  Full S-15 End-to-End Demo (CLI Fast Mode)\n");
+    printf("============================================================\n");
+
+    /* Step 1: S-01 Init & First Allocation */
+    printf("\n[Step 1/9] S-01: Init 1000 KB pool & allocate P101 (200 KB)\n");
+    threads_wait_idle(ctx);
+    (void)queue_reset_cap(&ctx->queue, QUEUE_CAP);
+    if (pool_load_scenario(&ctx->pool, "L8") != 0) {
+        event_bus_set_mode(&ctx->events, prev_mode);
+        return -1;
+    }
+    proc_table_sync_from_pool(&ctx->processes, &ctx->pool);
+    AllocFailReason reason = ALLOC_OK;
+    int s1 = pool_alloc(&ctx->pool, 101, 200, &reason);
+    if (s1 >= 0) {
+        (void)proc_add(&ctx->processes, 101, 200);
+        (void)proc_set_running(&ctx->processes, 101, s1);
+    }
+    printf("  Result: P101 start=%d (reason=%s)\n", s1, alloc_fail_reason_to_string(reason));
+
+    /* Step 2: S-07 Producer-Consumer Queue Burst */
+    printf("\n[Step 2/9] S-07: Producer-consumer burst through bounded queue\n");
+    (void)queue_reset_cap(&ctx->queue, 3);
+    for (int pid = 201; pid <= 205; pid++) {
+        (void)proc_add(&ctx->processes, pid, 50);
+        (void)threads_spawn_process(ctx, pid, 50, 0);
+    }
+    threads_wait_idle(ctx);
+    print_cli_snapshot(ctx);
+
+    /* Step 3: S-12 Duplicate PID Guard */
+    printf("\n[Step 3/9] S-12: Duplicate PID rejection check (PID 101)\n");
+    int dup_rc = proc_add(&ctx->processes, 101, 64);
+    printf("  proc_add(101, 64) returned %d (%s)\n",
+           dup_rc, dup_rc == -2 ? "CONFLICT rejected as expected" : "unexpected");
+
+    /* Step 4: S-02 Policy Comparison (100, 500, 200, 300, 600 holes; req 212 KB) */
+    printf("\n[Step 4/9] S-02: Policy comparison on L2 (request 212 KB)\n");
+    static const Policy pols[3] = { FIRST_FIT, BEST_FIT, WORST_FIT };
+    for (int i = 0; i < 3; i++) {
+        MemoryPool tmp;
+        if (pool_init(&tmp, 1930, pols[i]) == 0) {
+            (void)pool_load_scenario(&tmp, "L2");
+            pool_set_policy(&tmp, pols[i]);
+            AllocFailReason r = ALLOC_OK;
+            int addr = pool_alloc(&tmp, 5, 212, &r);
+            printf("  %-10s -> start=%d (%s)\n",
+                   policy_to_string(pols[i]), addr, alloc_fail_reason_to_string(r));
+            pool_destroy(&tmp);
+        }
+    }
+
+    /* Step 5: S-08 Mutex Race Demo (Unsafe vs Safe) */
+    printf("\n[Step 5/9] S-08: Race demo (unsafe vs safe)\n");
+    (void)pool_load_scenario(&ctx->pool, "L7");
+    pool_set_unsafe(&ctx->pool, 1);
+    int unsafe_v = pool_run_race_demo(&ctx->pool, 4, 200, 1);
+    printf("  Unsafe mode violations: %d\n", unsafe_v);
+    (void)pool_load_scenario(&ctx->pool, "L7");
+    pool_set_unsafe(&ctx->pool, 0);
+    int safe_v = pool_run_race_demo(&ctx->pool, 4, 200, 0);
+    printf("  Safe mode violations:   %d\n", safe_v);
+
+    /* Step 6: S-04 Deallocation & 3-Way Coalescing */
+    printf("\n[Step 6/9] S-04: Deallocation & coalescing (L3-both: 100+50+70=220 KB)\n");
+    (void)pool_load_scenario(&ctx->pool, "L3-both");
+    proc_table_sync_from_pool(&ctx->processes, &ctx->pool);
+    int freed = pool_free_ex(&ctx->pool, 2);
+    printf("  Freed P2 (%d block). Resulting pool:\n", freed);
+    print_cli_snapshot(ctx);
+
+    /* Step 7: S-03 External Fragmentation (75%) */
+    printf("\n[Step 7/9] S-03: 75%% external fragmentation failure (request 250 KB)\n");
+    (void)pool_load_scenario(&ctx->pool, "L4");
+    proc_table_sync_from_pool(&ctx->processes, &ctx->pool);
+    int s7 = pool_alloc(&ctx->pool, 9, 250, &reason);
+    printf("  Request 250 KB -> start=%d (reason=%s)\n",
+           s7, alloc_fail_reason_to_string(reason));
+
+    /* Step 8: S-05 Compaction & Retry */
+    printf("\n[Step 8/9] S-05: Compaction & retry 250 KB\n");
+    int moved = pool_compact_ex(&ctx->pool);
+    int s8 = pool_alloc(&ctx->pool, 9, 250, &reason);
+    proc_table_sync_from_pool(&ctx->processes, &ctx->pool);
+    printf("  Compacted (%d block(s) moved), retry 250 KB -> start=%d (reason=%s)\n",
+           moved, s8, alloc_fail_reason_to_string(reason));
+    print_cli_snapshot(ctx);
+
+    /* Step 9: S-13 Seeded Policy Comparison */
+    printf("\n[Step 9/9] S-13: Deterministic seeded benchmark (seed=42, n=50)\n");
+    CompareResult cmp;
+    if (pool_run_compare(42u, 50, 1000, 0, &cmp) != 0) {
+        event_bus_set_mode(&ctx->events, prev_mode);
+        return -1;
+    }
+    print_compare_table(&cmp);
+
+    printf("\nFull S-15 demo completed successfully.\n");
+    event_bus_set_mode(&ctx->events, prev_mode);
+    return 0;
+}
+
 int api_run_cli(SimContext *ctx) {
     if (ctx == NULL) {
         return -1;
     }
 
-    printf("Memory Allocation & Synchronization Simulator — CLI Fallback (Phase 3)\n");
+    printf("Memory Allocation & Synchronization Simulator — CLI Fallback (Phase 7)\n");
     while (ctx->stop_flag == NULL || !(*ctx->stop_flag)) {
         printf("\nMenu:\n");
         printf("  1. Show snapshot\n");
@@ -827,16 +1045,18 @@ int api_run_cli(SimContext *ctx) {
         printf("  5. Compact memory\n");
         printf("  6. Toggle auto-compaction\n");
         printf("  7. Switch policy\n");
-        printf("  8. Load scenario (L1 / L2 / L3 / L4 / L5 / L5-s06)\n");
+        printf("  8. Load scenario (L1 / L2 / L3 / L4 / L5 / L5-s06 / L6 / L7 / L8)\n");
         printf("  9. Reset pool\n");
-        printf(" 10. Quit\n");
+        printf(" 10. Run full S-15 demo\n");
+        printf(" 11. Compare policies (S-13)\n");
+        printf(" 12. Quit\n");
 
         int choice = 0;
         if (!read_int_line("Select option: ", &choice)) {
             if (feof(stdin)) {
                 break;
             }
-            printf("Invalid input. Please enter a number (1-10).\n");
+            printf("Invalid input. Please enter a number (1-12).\n");
             continue;
         }
 
@@ -922,8 +1142,8 @@ int api_run_cli(SimContext *ctx) {
             printf("Policy switched to %s.\n", policy_to_string(pol));
         } else if (choice == 8) {
             int schoice = 0;
-            if (!read_int_line("Scenario (1=L1, 2=L2, 3=L3, 4=L4, 5=L5, 6=L5-s06, 7=L6, 8=L7): ", &schoice) ||
-                (schoice < 1 || schoice > 8)) {
+            if (!read_int_line("Scenario (1=L1, 2=L2, 3=L3, 4=L4, 5=L5, 6=L5-s06, 7=L6, 8=L7, 9=L8): ", &schoice) ||
+                (schoice < 1 || schoice > 9)) {
                 printf("Invalid scenario choice.\n");
                 continue;
             }
@@ -933,7 +1153,8 @@ int api_run_cli(SimContext *ctx) {
                             : (schoice == 4) ? "L4"
                             : (schoice == 5) ? "L5"
                             : (schoice == 6) ? "L5-s06"
-                            : (schoice == 7) ? "L6" : "L7";
+                            : (schoice == 7) ? "L6"
+                            : (schoice == 8) ? "L7" : "L8";
             threads_wait_idle(ctx);
             (void)queue_reset_cap(&ctx->queue, (schoice == 7) ? 3 : QUEUE_CAP);
             if (pool_load_scenario(&ctx->pool, sid) == 0) {
@@ -959,6 +1180,25 @@ int api_run_cli(SimContext *ctx) {
             proc_table_sync_from_pool(&ctx->processes, &ctx->pool);
             printf("Pool reset to %d KB (%s).\n", new_size, policy_to_string(pol));
         } else if (choice == 10) {
+            (void)api_run_cli_demo(ctx);
+        } else if (choice == 11) {
+            int seed = 42;
+            int n = 50;
+            if (!read_int_line("Seed (>= 0, e.g. 42): ", &seed) || seed < 0) {
+                printf("Invalid seed.\n");
+                continue;
+            }
+            if (!read_int_line("Request count (1..500, e.g. 50): ", &n) || n < 1 || n > 500) {
+                printf("Invalid request count.\n");
+                continue;
+            }
+            CompareResult res;
+            if (pool_run_compare((unsigned int)seed, n, 1000, 0, &res) == 0) {
+                print_compare_table(&res);
+            } else {
+                printf("Comparison failed.\n");
+            }
+        } else if (choice == 12) {
             printf("Exiting CLI.\n");
             break;
         } else {

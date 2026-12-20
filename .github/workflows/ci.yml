@@ -41,6 +41,7 @@ jobs:
           valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1 ./tests/test_compact
           valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1 ./tests/test_concurrency
           valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1 ./tests/test_mutex_race
+          valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1 ./tests/test_compare
 
       - name: Run ThreadSanitizer on concurrency tests
         run: make -C tests tsan-test

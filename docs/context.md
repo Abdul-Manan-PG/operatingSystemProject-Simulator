@@ -155,6 +155,9 @@ int     proc_remove(ProcessTable *pt, int pid);
 void    proc_table_sync_from_pool(ProcessTable *pt, MemoryPool *p);
 void    proc_table_refresh_addresses(ProcessTable *pt, MemoryPool *p);
 
+int     pool_run_compare(unsigned int seed, int n, int pool_size, int auto_compact, CompareResult *out);
+int     api_run_cli_demo(SimContext *ctx);
+
 void    emit_event(EventType t, int pid, const char *json_data);
 void    pace(void);                                     // play / step / fast
 ```
@@ -174,7 +177,7 @@ void    pace(void);                                     // play / step / fast
 | POST | `/api/step` | | Release one step |
 | POST | `/api/unsafe` | `{enabled, runDemo?, threads?, size?}` | Toggle unsafe mode or run S-08 race demo (L7) |
 | POST | `/api/scenario/:id` | | Load a lesson's starting state |
-| POST | `/api/compare` | `{seed, n}` | Run workload under all policies |
+| POST | `/api/compare` | `{seed?, n?, poolSize?, autoCompact?}` | Run deterministic seeded workload under all 3 policies (`S-13`) and return measured metrics |
 | GET | `/api/snapshot` | | Full current state |
 | WS | `/ws` | | Server pushes events |
 

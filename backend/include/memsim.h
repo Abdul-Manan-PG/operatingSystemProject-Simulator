@@ -209,6 +209,25 @@ typedef struct {
 } PoolStats;
 
 typedef struct {
+    Policy policy;
+    int alloc_ok;
+    int failures;
+    double peak_ext_frag;
+    int compactions;
+    double avg_alloc_time_us;
+    int final_used;
+    int final_free;
+} CompareMetrics;
+
+typedef struct {
+    unsigned int seed;
+    int n;
+    int pool_size;
+    int auto_compact;
+    CompareMetrics results[3]; /* 0: FIRST_FIT, 1: BEST_FIT, 2: WORST_FIT */
+} CompareResult;
+
+typedef struct {
     int id;
     int start;
     int size;
@@ -276,8 +295,8 @@ void pool_set_auto_compact(MemoryPool *p, int enabled);
 /* Attaches optional EventBus pointer to pool under p->lock (NULL-safe). */
 void pool_set_event_bus(MemoryPool *p, EventBus *bus);
 /* Resets pool to a predefined lesson preset ("L1", "L2", "L3", "L3-none",
- * "L3-left", "L3-right", "L3-both", "L4", "L5", "L5-s06", "L6", "L7") under p->lock.
- * Preserves policy and events pointer. Returns 0 on ok, -1 otherwise. */
+ * "L3-left", "L3-right", "L3-both", "L4", "L5", "L5-s06", "L6", "L7", "L8") under p->lock.
+ * Preserves policy (except L8 which resets to FIRST_FIT) and events pointer. Returns 0 on ok, -1 otherwise. */
 int  pool_load_scenario(MemoryPool *p, const char *scenario_id);
 const char *policy_to_string(Policy pol);
 bool policy_from_string(const char *str, Policy *out);
@@ -363,9 +382,12 @@ void proc_table_sync_from_pool(ProcessTable *pt, MemoryPool *p);
  * Never nests pool->lock and pt->lock (R-C11). */
 void proc_table_refresh_addresses(ProcessTable *pt, MemoryPool *p);
 
-/* stats.c — fragmentation & utilization computation (F3) */
+/* stats.c — fragmentation, utilization & policy comparison (F3, F7) */
 /* Computes statistics by walking p->head. Caller must hold p->lock unless single-threaded. */
 void stats_compute(const MemoryPool *p, PoolStats *out);
+/* Runs identical deterministic seeded workload under FIRST_FIT, BEST_FIT, and WORST_FIT.
+ * Returns 0 on success, -1 on invalid args or invariant failure. */
+int  pool_run_compare(unsigned int seed, int n, int pool_size, int auto_compact, CompareResult *out);
 
 /* events.c — thread-safe event bus & pacing (Phase 0 / F5) */
 /* Initializes event bus mutex, step semaphore, and ring buffer. Returns 0 on success. */
@@ -396,5 +418,7 @@ bool        mode_from_string(const char *str, PlaybackMode *out);
 int api_run_server(SimContext *ctx, int port);
 /* Runs terminal menu fallback when launched with --cli. */
 int api_run_cli(SimContext *ctx);
+/* Runs the scripted 9-step S-15 end-to-end demo in terminal (Fast mode). */
+int api_run_cli_demo(SimContext *ctx);
 
 #endif /* MEMSIM_H */
