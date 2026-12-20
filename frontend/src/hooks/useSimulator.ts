@@ -9,6 +9,7 @@ import type {
   Policy,
   SimEvent,
   Snapshot,
+  TerminateResult,
   ViewId,
 } from "../types/simulator";
 
@@ -82,6 +83,7 @@ export function useSimulator() {
     const store = useSimulatorStore.getState();
     store.setIsPlaying(false);
     store.setRequestToken(null);
+    store.setMergeLabel(null);
     store.setBanner(null);
 
     if (USE_MOCK && isLessonId(view)) {
@@ -96,7 +98,7 @@ export function useSimulator() {
       return;
     }
 
-    if (!USE_MOCK && (view === "L1" || view === "L2")) {
+    if (!USE_MOCK && (view === "L1" || view === "L2" || view === "L3")) {
       try {
         const res = await fetch(`/api/scenario/${view}`, { method: "POST" });
         if (res.ok) {
@@ -217,6 +219,72 @@ export function useSimulator() {
     },
     [],
   );
+
+  const terminateProcess = useCallback(
+    async (pid: number): Promise<TerminateResult> => {
+      if (USE_MOCK) {
+        return {
+          ok: false,
+          error:
+            "Interactive termination runs against the live C backend. Use Play/Step in Mock Mode.",
+        };
+      }
+
+      try {
+        const res = await fetch(`/api/process/${encodeURIComponent(String(pid))}`, {
+          method: "DELETE",
+        });
+        const body = (await res.json()) as {
+          freed?: boolean;
+          pid?: number;
+          blocksFreed?: number;
+          error?: string;
+        };
+        if (!res.ok) {
+          return {
+            ok: false,
+            error: body.error ?? `Request failed (${res.status})`,
+          };
+        }
+        return {
+          ok: true,
+          freed: body.freed,
+          pid: body.pid,
+          blocksFreed: body.blocksFreed,
+        };
+      } catch {
+        return { ok: false, error: "Could not reach backend server." };
+      }
+    },
+    [],
+  );
+
+  const loadScenario = useCallback(async (scenarioId: string): Promise<boolean> => {
+    if (USE_MOCK) return false;
+    wsQueueRef.current = [];
+    const store = useSimulatorStore.getState();
+    store.setIsPlaying(false);
+    store.setRequestToken(null);
+    store.setMergeLabel(null);
+    store.setBanner(null);
+
+    try {
+      const res = await fetch(`/api/scenario/${encodeURIComponent(scenarioId)}`, {
+        method: "POST",
+      });
+      if (!res.ok) return false;
+      const snap = (await res.json()) as Snapshot;
+      useSimulatorStore.getState().applySnapshot(snap);
+      useSimulatorStore.getState().resetLog();
+      useSimulatorStore
+        .getState()
+        .setCaption(`Loaded preset ${scenarioId} from live backend.`);
+      return true;
+    } catch {
+      useSimulatorStore.getState().setConnectionStatus("reconnecting");
+      return false;
+    }
+  }, []);
 
   const runL2LiveComparison = useCallback(
     async (pid: number, size: number): Promise<LivePolicyRun[] | null> => {
@@ -415,6 +483,8 @@ export function useSimulator() {
     changeMode,
     changeSpeed,
     allocateProcess,
+    terminateProcess,
+    loadScenario,
     runL2LiveComparison,
     sleepWithMode,
   };

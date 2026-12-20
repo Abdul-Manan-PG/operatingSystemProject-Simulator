@@ -67,6 +67,7 @@ const handlers: Record<EventType, EventHandler> = {
   REQUEST_CREATED: async (e, ctx) => {
     const size = asNumber(e.data.size);
     ctx.store().setRequestToken({ pid: e.pid, size });
+    ctx.store().setMergeLabel(null);
     ctx.store().setBanner(null);
     ctx.store().setCaption(`Process P${e.pid} requests ${size} KB.`);
     await ctx.wait(1);
@@ -184,18 +185,44 @@ const handlers: Record<EventType, EventHandler> = {
   },
   BLOCK_FREED: async (e, ctx) => {
     ctx.store().freeBlock(asNumber(e.data.blockId));
-    ctx.store().setCaption(`Block #${asNumber(e.data.blockId)} freed (P${asNumber(e.data.pid)}).`);
+    ctx.store().setMergeLabel(null);
+    ctx
+      .store()
+      .setCaption(
+        `Block #${asNumber(e.data.blockId)} freed (P${asNumber(e.data.pid)}) — fading to FREE.`,
+      );
     await ctx.wait(1);
   },
   BLOCK_MERGED: async (e, ctx) => {
     const keptId = asNumber(e.data.keptId);
     const removedIds = asNumberArray(e.data.removedIds);
     const newSize = asNumber(e.data.newSize);
-    ctx.store().mergeBlocks(keptId, removedIds, newSize);
+    const side = asString(e.data.side);
+
+    // Build merge equation label (e.g. "100 + 50 + 70 = 220 KB") before merging.
+    const participatingIds = new Set([keptId, ...removedIds]);
+    const participating = ctx
+      .store()
+      .visual.blocks.filter((b) => participatingIds.has(b.id))
+      .sort((a, b) => a.start - b.start);
+    const equation =
+      participating.length >= 2
+        ? `${participating.map((b) => b.size).join(" + ")} = ${newSize} KB`
+        : `Merged to ${newSize} KB`;
+
+    participating.forEach((b) => ctx.store().setBlockFx(b.id, "merging"));
+    ctx.store().setMergeLabel(equation);
     ctx
       .store()
-      .setCaption(`Coalesced adjacent free blocks (${asString(e.data.side)}) into ${newSize} KB.`);
-    await ctx.wait(1);
+      .setCaption(`Coalescing (${side}): ${equation}`);
+    await ctx.wait(0.8);
+
+    ctx.store().mergeBlocks(keptId, removedIds, newSize);
+    ctx.store().setBlockFx(keptId, "merging");
+    await ctx.wait(1.2);
+
+    ctx.store().clearBlockFx(keptId);
+    ctx.store().setMergeLabel(null);
   },
   COMPACT_START: async (e, ctx) => {
     ctx.store().setBanner("Compaction: allocation paused");

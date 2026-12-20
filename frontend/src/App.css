@@ -646,3 +646,55 @@
 .compare-row strong {
   color: var(--text);
 }
+
+/* Phase 2: L3 coalescing presets, selectable blocks, merge animation */
+.preset-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.preset-btn {
+  font-size: 0.78rem;
+  padding: 0.35rem 0.65rem;
+}
+
+.preset-active {
+  border-color: var(--accent);
+  background: rgba(56, 189, 248, 0.16);
+  color: #e0f2fe;
+  font-weight: 600;
+}
+
+.mem-block.clickable {
+  cursor: pointer;
+}
+
+.mem-block.clickable:hover {
+  filter: brightness(1.12);
+}
+
+.mem-block.selected {
+  border-color: #facc15;
+  box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.5);
+}
+
+.block-fx-merging {
+  border-style: dashed;
+  border-color: var(--ok);
+  background: rgba(34, 197, 94, 0.22);
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.35);
+}
+
+.merge-equation-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--ok);
+  background: rgba(34, 197, 94, 0.16);
+  color: #bbf7d0;
+  font-size: 0.85rem;
+}
