@@ -5,6 +5,7 @@ import { useSimulatorStore } from "../store/useSimulatorStore";
 import type {
   AllocateResult,
   CompactResult,
+  CompareResponse,
   LessonId,
   PlaybackMode,
   Policy,
@@ -116,7 +117,8 @@ export function useSimulator() {
         view === "L4" ||
         view === "L5" ||
         view === "L6" ||
-        view === "L7")
+        view === "L7" ||
+        view === "L8")
     ) {
       try {
         const res = await fetch(`/api/scenario/${view}`, { method: "POST" });
@@ -693,6 +695,96 @@ export function useSimulator() {
     }
   }, []);
 
+  const runCompare = useCallback(
+    async (
+      seed: number,
+      n: number,
+      poolSize = 1000,
+      autoCompact = false,
+    ): Promise<CompareResponse | null> => {
+      if (USE_MOCK) {
+        const s = Math.max(0, Math.floor(seed));
+        const reqs = Math.max(1, Math.min(500, Math.floor(n)));
+        const baseFail = Math.max(1, Math.round(reqs * (0.06 + (s % 7) * 0.01)));
+        const ffFail = autoCompact ? Math.max(0, Math.floor(baseFail / 3)) : baseFail + 1;
+        const bfFail = autoCompact ? Math.max(0, Math.floor(baseFail / 4)) : baseFail;
+        const wfFail = autoCompact ? Math.max(0, Math.floor(baseFail / 3)) : baseFail + 2;
+        const comps = autoCompact ? Math.max(1, Math.floor(baseFail / 2)) : 0;
+        const mockResp: CompareResponse = {
+          seed: s,
+          n: reqs,
+          poolSize,
+          autoCompact,
+          results: [
+            {
+              policy: "FIRST_FIT",
+              allocOk: reqs - ffFail,
+              failures: ffFail,
+              peakExtFrag: autoCompact ? 0.18 : 0.44,
+              compactions: comps,
+              avgAllocTimeUs: 1.12,
+              finalUsed: Math.round(poolSize * 0.72),
+              finalFree: Math.round(poolSize * 0.28),
+            },
+            {
+              policy: "BEST_FIT",
+              allocOk: reqs - bfFail,
+              failures: bfFail,
+              peakExtFrag: autoCompact ? 0.15 : 0.37,
+              compactions: comps,
+              avgAllocTimeUs: 1.68,
+              finalUsed: Math.round(poolSize * 0.78),
+              finalFree: Math.round(poolSize * 0.22),
+            },
+            {
+              policy: "WORST_FIT",
+              allocOk: reqs - wfFail,
+              failures: wfFail,
+              peakExtFrag: autoCompact ? 0.2 : 0.51,
+              compactions: comps,
+              avgAllocTimeUs: 1.54,
+              finalUsed: Math.round(poolSize * 0.66),
+              finalFree: Math.round(poolSize * 0.34),
+            },
+          ],
+        };
+        useSimulatorStore
+          .getState()
+          .setCaption(
+            `Mock preview: compared 3 policies on seed=${s}, n=${reqs}. Run with Ubuntu backend for live measured C timings.`,
+          );
+        return mockResp;
+      }
+
+      try {
+        const res = await fetch("/api/compare", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ seed, n, poolSize, autoCompact }),
+        });
+        if (!res.ok) {
+          useSimulatorStore
+            .getState()
+            .setCaption(`Policy comparison failed (HTTP ${res.status}).`);
+          return null;
+        }
+        const data = (await res.json()) as CompareResponse;
+        useSimulatorStore
+          .getState()
+          .setCaption(
+            `Compared FIRST_FIT, BEST_FIT, and WORST_FIT on seed=${data.seed}, n=${data.n} (${data.poolSize} KB pool).`,
+          );
+        return data;
+      } catch {
+        useSimulatorStore
+          .getState()
+          .setCaption("Network error while running policy comparison.");
+        return null;
+      }
+    },
+    [],
+  );
+
   return {
     useMock: USE_MOCK,
     stepOnce,
@@ -710,6 +802,7 @@ export function useSimulator() {
     initPool,
     refreshSnapshot,
     runL2LiveComparison,
+    runCompare,
     sleepWithMode,
   };
 }
