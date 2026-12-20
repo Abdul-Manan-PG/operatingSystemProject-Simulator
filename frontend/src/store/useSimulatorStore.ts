@@ -5,6 +5,7 @@ import type {
   LogEntry,
   PlaybackMode,
   Policy,
+  RequestToken,
   Snapshot,
   Stats,
   ThreadStatus,
@@ -50,6 +51,7 @@ interface SimulatorStore {
   connectionStatus: ConnectionStatus;
   eventLog: LogEntry[];
   caption: string;
+  requestToken: RequestToken | null;
 
   setActiveView: (view: ViewId) => void;
   setMode: (mode: PlaybackMode) => void;
@@ -58,6 +60,7 @@ interface SimulatorStore {
   setIsPlaying: (value: boolean) => void;
   setConnectionStatus: (status: ConnectionStatus) => void;
   setCaption: (text: string) => void;
+  setRequestToken: (token: RequestToken | null) => void;
 
   loadInitialState: (
     total: number,
@@ -107,6 +110,7 @@ export const useSimulatorStore = create<SimulatorStore>((set) => ({
   connectionStatus: "mock",
   eventLog: [],
   caption: "Press Play or Step to begin playback.",
+  requestToken: null,
 
   setActiveView: (activeView) => set({ activeView }),
   setMode: (mode) => set({ mode }),
@@ -115,6 +119,7 @@ export const useSimulatorStore = create<SimulatorStore>((set) => ({
   setIsPlaying: (isPlaying) => set({ isPlaying }),
   setConnectionStatus: (connectionStatus) => set({ connectionStatus }),
   setCaption: (caption) => set({ caption }),
+  setRequestToken: (requestToken) => set({ requestToken }),
 
   loadInitialState: (total, blocks, policy = "FIRST_FIT", queueCap = 5) =>
     set(() => {
@@ -154,6 +159,7 @@ export const useSimulatorStore = create<SimulatorStore>((set) => ({
           seq: 0,
         },
         eventLog: [],
+        requestToken: null,
         caption: "Ready. Press Play or Step to run this lesson.",
       };
     }),

@@ -2,6 +2,7 @@ import { useSimulatorStore } from "../../store/useSimulatorStore";
 import type { PlaybackMode, Policy } from "../../types/simulator";
 
 interface PlaybackControlsProps {
+  onPlay?: () => void;
   onStep: () => void;
   onReset: () => void;
   onChangePolicy: (policy: Policy) => void;
@@ -10,6 +11,7 @@ interface PlaybackControlsProps {
 }
 
 export function PlaybackControls({
+  onPlay,
   onStep,
   onReset,
   onChangePolicy,
@@ -27,6 +29,10 @@ export function PlaybackControls({
   const handlePlay = () => {
     if (mode === "step") {
       onChangeMode("play");
+    }
+    if (onPlay) {
+      onPlay();
+      return;
     }
     setIsPlaying(true);
   };

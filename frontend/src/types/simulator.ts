@@ -129,6 +129,21 @@ export interface VisualState {
   seq: number;
 }
 
+export interface RequestToken {
+  pid: number;
+  size: number;
+}
+
+export interface AllocateResult {
+  ok: boolean;
+  allocated?: boolean;
+  pid?: number;
+  size?: number;
+  start?: number;
+  reason?: string;
+  error?: string;
+}
+
 export interface MockLessonFile {
   lesson: LessonId;
   initial: {
@@ -138,6 +153,7 @@ export interface MockLessonFile {
     blocks: VBlock[];
   };
   events: SimEvent[];
+  tracks?: Record<Policy, SimEvent[]>;
 }
 
 export interface LessonMeta {
