@@ -1,0 +1,31 @@
+# C build artifacts and binaries
+*.o
+*.d
+*.a
+*.so
+backend/memsim
+backend/memsim_tsan
+backend/memsim_asan
+backend/tests/test_foundation
+backend/tests/*.o
+vgcore.*
+core
+
+# Frontend dependencies and build outputs
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# OS and editor metadata
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*~

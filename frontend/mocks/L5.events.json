@@ -1,0 +1,57 @@
+{
+  "lesson": "L5",
+  "initial": {
+    "total": 600,
+    "policy": "FIRST_FIT",
+    "blocks": [
+      { "id": 1, "start": 0, "size": 100, "state": "USED", "pid": 1 },
+      { "id": 2, "start": 100, "size": 50, "state": "FREE", "pid": 0 },
+      { "id": 3, "start": 150, "size": 80, "state": "USED", "pid": 2 },
+      { "id": 4, "start": 230, "size": 70, "state": "FREE", "pid": 0 },
+      { "id": 5, "start": 300, "size": 60, "state": "USED", "pid": 3 },
+      { "id": 6, "start": 360, "size": 240, "state": "FREE", "pid": 0 }
+    ]
+  },
+  "events": [
+    {
+      "seq": 1,
+      "t": 1734700004000,
+      "type": "COMPACT_START",
+      "kind": "state",
+      "pid": 0,
+      "data": { "blocksToMove": 2 }
+    },
+    {
+      "seq": 2,
+      "t": 1734700004100,
+      "type": "BLOCK_MOVED",
+      "kind": "state",
+      "pid": 2,
+      "data": { "blockId": 3, "from": 150, "to": 100 }
+    },
+    {
+      "seq": 3,
+      "t": 1734700004200,
+      "type": "BLOCK_MOVED",
+      "kind": "state",
+      "pid": 3,
+      "data": { "blockId": 5, "from": 300, "to": 180 }
+    },
+    {
+      "seq": 4,
+      "t": 1734700004300,
+      "type": "COMPACT_END",
+      "kind": "state",
+      "pid": 0,
+      "data": { "freeStart": 240, "freeSize": 360 }
+    },
+    {
+      "seq": 5,
+      "t": 1734700004350,
+      "type": "STATS_UPDATED",
+      "kind": "state",
+      "pid": 0,
+      "data": { "used": 240, "free": 360, "freeBlocks": 1, "largestFree": 360, "extFrag": 0.0, "allocOk": 3, "allocFail": 0, "compactions": 1 }
+    }
+  ]
+}

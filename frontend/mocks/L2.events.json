@@ -1,0 +1,68 @@
+{
+  "lesson": "L2",
+  "initial": {
+    "total": 1930,
+    "policy": "FIRST_FIT",
+    "blocks": [
+      { "id": 1, "start": 0, "size": 100, "state": "FREE", "pid": 0 },
+      { "id": 2, "start": 100, "size": 50, "state": "USED", "pid": 1 },
+      { "id": 3, "start": 150, "size": 500, "state": "FREE", "pid": 0 },
+      { "id": 4, "start": 650, "size": 80, "state": "USED", "pid": 2 },
+      { "id": 5, "start": 730, "size": 200, "state": "FREE", "pid": 0 },
+      { "id": 6, "start": 930, "size": 60, "state": "USED", "pid": 3 },
+      { "id": 7, "start": 990, "size": 300, "state": "FREE", "pid": 0 },
+      { "id": 8, "start": 1290, "size": 40, "state": "USED", "pid": 4 },
+      { "id": 9, "start": 1330, "size": 600, "state": "FREE", "pid": 0 }
+    ]
+  },
+  "events": [
+    {
+      "seq": 1,
+      "t": 1734700001000,
+      "type": "REQUEST_CREATED",
+      "kind": "state",
+      "pid": 5,
+      "data": { "pid": 5, "size": 212 }
+    },
+    {
+      "seq": 2,
+      "t": 1734700001050,
+      "type": "FIT_SCAN",
+      "kind": "decorative",
+      "pid": 5,
+      "data": { "blockId": 1, "start": 0, "size": 100, "fits": false }
+    },
+    {
+      "seq": 3,
+      "t": 1734700001100,
+      "type": "FIT_SCAN",
+      "kind": "decorative",
+      "pid": 5,
+      "data": { "blockId": 3, "start": 150, "size": 500, "fits": true }
+    },
+    {
+      "seq": 4,
+      "t": 1734700001150,
+      "type": "FIT_CHOSEN",
+      "kind": "state",
+      "pid": 5,
+      "data": { "blockId": 3, "policy": "FIRST_FIT" }
+    },
+    {
+      "seq": 5,
+      "t": 1734700001200,
+      "type": "BLOCK_SPLIT",
+      "kind": "state",
+      "pid": 5,
+      "data": { "blockId": 3, "usedId": 10, "remainderId": 11, "pid": 5, "usedSize": 212, "remSize": 288 }
+    },
+    {
+      "seq": 6,
+      "t": 1734700001250,
+      "type": "STATS_UPDATED",
+      "kind": "state",
+      "pid": 0,
+      "data": { "used": 442, "free": 1488, "freeBlocks": 5, "largestFree": 600, "extFrag": 0.5968, "allocOk": 5, "allocFail": 0, "compactions": 0 }
+    }
+  ]
+}

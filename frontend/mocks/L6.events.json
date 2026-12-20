@@ -1,0 +1,77 @@
+{
+  "lesson": "L6",
+  "initial": {
+    "total": 1000,
+    "policy": "FIRST_FIT",
+    "queueCap": 3,
+    "blocks": [
+      { "id": 1, "start": 0, "size": 1000, "state": "FREE", "pid": 0 }
+    ]
+  },
+  "events": [
+    {
+      "seq": 1,
+      "t": 1734700005000,
+      "type": "REQUEST_CREATED",
+      "kind": "state",
+      "pid": 201,
+      "data": { "pid": 201, "size": 120 }
+    },
+    {
+      "seq": 2,
+      "t": 1734700005050,
+      "type": "QUEUE_PUT",
+      "kind": "state",
+      "pid": 201,
+      "data": { "pid": 201, "depth": 1, "empty": 2, "full": 1 }
+    },
+    {
+      "seq": 3,
+      "t": 1734700005100,
+      "type": "QUEUE_PUT",
+      "kind": "state",
+      "pid": 202,
+      "data": { "pid": 202, "depth": 2, "empty": 1, "full": 2 }
+    },
+    {
+      "seq": 4,
+      "t": 1734700005150,
+      "type": "QUEUE_PUT",
+      "kind": "state",
+      "pid": 203,
+      "data": { "pid": 203, "depth": 3, "empty": 0, "full": 3 }
+    },
+    {
+      "seq": 5,
+      "t": 1734700005200,
+      "type": "SEM_WAIT_BLOCKED",
+      "kind": "state",
+      "pid": 204,
+      "data": { "thread": "P204", "sem": "empty" }
+    },
+    {
+      "seq": 6,
+      "t": 1734700005280,
+      "type": "QUEUE_GET",
+      "kind": "state",
+      "pid": 201,
+      "data": { "pid": 201, "depth": 2, "empty": 1, "full": 2 }
+    },
+    {
+      "seq": 7,
+      "t": 1734700005310,
+      "type": "SEM_POST",
+      "kind": "state",
+      "pid": 204,
+      "data": { "thread": "P204", "sem": "empty", "value": 1 }
+    },
+    {
+      "seq": 8,
+      "t": 1734700005350,
+      "type": "QUEUE_PUT",
+      "kind": "state",
+      "pid": 204,
+      "data": { "pid": 204, "depth": 3, "empty": 0, "full": 3 }
+    }
+  ]
+}

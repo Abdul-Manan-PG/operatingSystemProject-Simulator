@@ -1,0 +1,323 @@
+#ifndef MEMSIM_H
+#define MEMSIM_H
+
+#include <pthread.h>
+#include <semaphore.h>
+#include <signal.h>
+#include <stdbool.h>
+#include <stdint.h>
+
+/* ============================================================================
+ * Frozen Phase 0 Contract — Memory Allocation & Synchronization Simulator
+ * See docs/context.md (§5–6) and docs/animation.md (§3–4).
+ * Changing structs, enums, or public API requires team agreement (rules.md R-G1).
+ * ============================================================================ */
+
+#define QUEUE_CAP           5
+#define MAX_PROCESSES       256
+#define MAX_SNAPSHOT_BLOCKS 512
+#define EVENT_BUF_CAP       512
+#define EVENT_DATA_MAX      512
+#define MAX_API_BODY        65536
+
+/* ----------------------------------------------------------------------------
+ * Core Enums
+ * ---------------------------------------------------------------------------- */
+
+typedef enum {
+    BLOCK_FREE = 0,
+    BLOCK_USED = 1
+} BlockState;
+
+typedef enum {
+    FIRST_FIT = 0,
+    BEST_FIT  = 1,
+    WORST_FIT = 2
+} Policy;
+
+typedef enum {
+    ALLOC_OK                = 0,
+    ALLOC_FAIL_FRAGMENTED   = 1,
+    ALLOC_FAIL_INSUFFICIENT = 2,
+    ALLOC_FAIL_INVALID      = 3
+} AllocFailReason;
+
+typedef enum {
+    MODE_PLAY = 0,
+    MODE_STEP = 1,
+    MODE_FAST = 2
+} PlaybackMode;
+
+typedef enum {
+    PROC_WAITING    = 0,
+    PROC_RUNNING    = 1,
+    PROC_TERMINATED = 2
+} ProcessState;
+
+typedef enum {
+    REQ_ALLOC = 0,
+    REQ_FREE  = 1,
+    REQ_STOP  = 2   /* poison pill for clean shutdown (R-C16) */
+} RequestType;
+
+typedef enum {
+    EVENT_STATE      = 0,
+    EVENT_DECORATIVE = 1
+} EventKind;
+
+/* All 19 events from docs/animation.md §4 */
+typedef enum {
+    EV_REQUEST_CREATED = 0,
+    EV_QUEUE_PUT,
+    EV_QUEUE_GET,
+    EV_SEM_WAIT_BLOCKED,
+    EV_SEM_POST,
+    EV_MUTEX_LOCK,
+    EV_MUTEX_WAIT,
+    EV_MUTEX_UNLOCK,
+    EV_FIT_SCAN,
+    EV_FIT_CHOSEN,
+    EV_BLOCK_SPLIT,
+    EV_ALLOC_FAILED,
+    EV_BLOCK_FREED,
+    EV_BLOCK_MERGED,
+    EV_COMPACT_START,
+    EV_BLOCK_MOVED,
+    EV_COMPACT_END,
+    EV_RACE_DETECTED,
+    EV_STATS_UPDATED,
+    EV_TYPE_COUNT
+} EventType;
+
+/* ----------------------------------------------------------------------------
+ * Core Data Structures
+ * ---------------------------------------------------------------------------- */
+
+typedef struct Block {
+    int id;               /* stable, never reused (frontend uses as key, R-M7) */
+    int start;            /* start address in KB */
+    int size;             /* size in KB */
+    BlockState state;
+    int pid;              /* 0 if free */
+    struct Block *next;
+    struct Block *prev;
+} Block;
+
+typedef struct {
+    Block *head;
+    int total_size;
+    Policy policy;
+    pthread_mutex_t lock; /* guards partition list + stats (R-C10) */
+    int alloc_ok;
+    int alloc_fail;
+    int compactions;
+    int next_block_id;
+    int unsafe_mode;      /* L7: disables lock, adds race window (R-C20) */
+} MemoryPool;
+
+typedef struct {
+    int pid;
+    int size;
+    RequestType type;
+} Request;
+
+typedef struct {
+    Request buf[QUEUE_CAP];
+    int in;
+    int out;
+    sem_t empty;            /* init QUEUE_CAP */
+    sem_t full;             /* init 0 */
+    pthread_mutex_t mutex;  /* protects in/out */
+} RequestQueue;
+
+typedef struct {
+    int depth;
+    int capacity;
+    int empty;
+    int full;
+} QueueStats;
+
+typedef struct {
+    int pid;
+    int size;
+    int start;
+    ProcessState state;
+    int active;
+} ProcessInfo;
+
+typedef struct {
+    ProcessInfo items[MAX_PROCESSES];
+    int count;
+    pthread_mutex_t lock;
+} ProcessTable;
+
+typedef struct {
+    int used;
+    int free;
+    int free_blocks;
+    int largest_free;
+    double ext_frag;
+    int alloc_ok;
+    int alloc_fail;
+    int compactions;
+} PoolStats;
+
+typedef struct {
+    int id;
+    int start;
+    int size;
+    BlockState state;
+    int pid;
+} SnapshotBlock;
+
+typedef struct {
+    int pid;
+    int size;
+    ProcessState state;
+    int start;
+} SnapshotProcess;
+
+typedef struct {
+    int total;
+    Policy policy;
+    SnapshotBlock blocks[MAX_SNAPSHOT_BLOCKS];
+    int block_count;
+    PoolStats stats;
+    QueueStats queue;
+    SnapshotProcess processes[MAX_PROCESSES];
+    int process_count;
+    PlaybackMode mode;
+    int unsafe;
+    uint64_t seq;
+} Snapshot;
+
+typedef struct {
+    uint64_t seq;
+    int64_t t_ms;
+    EventType type;
+    EventKind kind;
+    int pid;
+    char data[EVENT_DATA_MAX]; /* valid JSON object string */
+} SimEvent;
+
+typedef struct {
+    SimEvent buf[EVENT_BUF_CAP];
+    int head;
+    int tail;
+    int count;
+    uint64_t next_seq;
+    PlaybackMode mode;
+    int speed_ms;
+    int shutting_down;
+    pthread_mutex_t mutex;
+    sem_t step_sem;
+} EventBus;
+
+typedef struct {
+    MemoryPool pool;
+    RequestQueue queue;
+    ProcessTable processes;
+    EventBus events;
+    unsigned int seed;
+    volatile sig_atomic_t *stop_flag;
+} SimContext;
+
+/* ----------------------------------------------------------------------------
+ * Module Public APIs (R-C6)
+ * ---------------------------------------------------------------------------- */
+
+/* memory.c — pool lifecycle, snapshot, validation, configuration */
+/* Initializes pool with one FREE block [0, size-1]. Returns 0 on success, -1 on error. */
+int  pool_init(MemoryPool *p, int size, Policy pol);
+/* Frees all blocks and destroys pool mutex. Caller ensures no threads use pool. */
+void pool_destroy(MemoryPool *p);
+/* Copies pool state under pool->lock, then fills queue/process/event fields outside lock (R-C17). */
+void pool_snapshot(SimContext *ctx, Snapshot *out);
+/* Checks invariants R-M1..R-M6. Caller must hold p->lock unless single-threaded. */
+bool pool_validate(const MemoryPool *p);
+/* Updates allocation policy under p->lock. Applies to subsequent requests only. */
+void pool_set_policy(MemoryPool *p, Policy pol);
+/* Toggles unsafe_mode flag under p->lock (L7 only, R-C20). */
+void pool_set_unsafe(MemoryPool *p, int enabled);
+const char *policy_to_string(Policy pol);
+bool policy_from_string(const char *str, Policy *out);
+
+/* alloc.c — contiguous allocation (F1) */
+/* Allocates `size` KB for `pid`. Returns start address or -1 with *reason_out set. */
+int pool_alloc(MemoryPool *p, int pid, int size, AllocFailReason *reason_out);
+
+/* free.c — deallocation, coalescing, compaction (F2, F4) */
+/* Frees all blocks owned by `pid` and coalesces adjacent free blocks. */
+void pool_free(MemoryPool *p, int pid);
+/* Compacts used blocks to address 0 and merges remaining free space. Holds p->lock (R-C15). */
+void pool_compact(MemoryPool *p);
+
+/* queue.c — bounded producer-consumer request queue (F5) */
+/* Initializes semaphores (empty=QUEUE_CAP, full=0) and mutex. Returns 0 on success. */
+int  queue_init(RequestQueue *q);
+/* Destroys queue semaphores and mutex. */
+void queue_destroy(RequestQueue *q);
+/* Producer: waits on empty, locks mutex, writes item, unlocks, posts full (R-C13). */
+void queue_put(RequestQueue *q, Request r);
+/* Consumer: waits on full, locks mutex, reads item, unlocks, posts empty (R-C13). */
+Request queue_get(RequestQueue *q);
+/* Reads current queue depth and semaphore counts safely. */
+void queue_get_stats(RequestQueue *q, QueueStats *out);
+
+/* threads.c — allocator worker & process producer threads (F5, F6) */
+/* Starts the single consumer allocator thread (Phase 5). Returns 0 on success. */
+int  threads_start_allocator(SimContext *ctx);
+/* Sends REQ_STOP poison pill and joins all managed threads (Phase 5, R-C16). */
+void threads_stop_allocator(SimContext *ctx);
+/* Spawns a simulated process producer thread (Phase 5). Returns 0 on success. */
+int  threads_spawn_process(SimContext *ctx, int pid, int size, int hold_ms);
+
+/* process.c — PID lifecycle table (F3) */
+/* Initializes process table mutex and clears entries. Returns 0 on success. */
+int  proc_table_init(ProcessTable *pt);
+/* Destroys process table mutex. */
+void proc_table_destroy(ProcessTable *pt);
+/* Adds a process record. Returns 0 on ok, -1 if duplicate/full (Phase 3). */
+int  proc_add(ProcessTable *pt, int pid, int size);
+/* Finds process by PID. Returns 0 if found and writes *out, -1 otherwise (Phase 3). */
+int  proc_find(ProcessTable *pt, int pid, ProcessInfo *out);
+/* Marks process terminated by PID. Returns 0 if found, -1 otherwise (Phase 3). */
+int  proc_terminate(ProcessTable *pt, int pid);
+/* Copies active process records into snapshot array (thread-safe). */
+int  proc_snapshot_copy(ProcessTable *pt, SnapshotProcess *out, int max_out);
+
+/* stats.c — fragmentation & utilization computation (F3) */
+/* Computes statistics by walking p->head. Caller must hold p->lock unless single-threaded. */
+void stats_compute(const MemoryPool *p, PoolStats *out);
+
+/* events.c — thread-safe event bus & pacing (Phase 0 / F5) */
+/* Initializes event bus mutex, step semaphore, and ring buffer. Returns 0 on success. */
+int  event_bus_init(EventBus *bus);
+/* Unblocks any waiter and destroys event bus primitives. */
+void event_bus_destroy(EventBus *bus);
+/* Emits an event with monotonic seq. Drops oldest decorative event if full (R-C18). */
+void emit_event(EventBus *bus, EventType type, int pid, const char *json_data);
+/* Drains up to max_out events in FIFO order. Returns number drained. */
+int  event_bus_drain(EventBus *bus, SimEvent *out, int max_out);
+void event_bus_set_mode(EventBus *bus, PlaybackMode mode);
+void event_bus_set_speed(EventBus *bus, int speed_ms);
+/* Releases one step waiter in MODE_STEP. */
+void event_bus_step(EventBus *bus);
+/* Signals shutdown so any blocked pace() returns immediately. */
+void event_bus_shutdown(EventBus *bus);
+uint64_t event_bus_current_seq(EventBus *bus);
+PlaybackMode event_bus_get_mode(EventBus *bus);
+/* Pacing hook: play sleeps speed_ms, step waits on step_sem, fast returns immediately. */
+void pace(EventBus *bus);
+const char *event_type_name(EventType type);
+EventKind   event_type_kind(EventType type);
+const char *mode_to_string(PlaybackMode mode);
+bool        mode_from_string(const char *str, PlaybackMode *out);
+
+/* api.c — HTTP/WebSocket server & CLI fallback */
+/* Runs Mongoose HTTP/WebSocket server until *ctx->stop_flag becomes non-zero. */
+int api_run_server(SimContext *ctx, int port);
+/* Runs terminal menu fallback when launched with --cli. */
+int api_run_cli(SimContext *ctx);
+
+#endif /* MEMSIM_H */

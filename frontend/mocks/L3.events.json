@@ -1,0 +1,79 @@
+{
+  "lesson": "L3",
+  "initial": {
+    "total": 1000,
+    "policy": "FIRST_FIT",
+    "blocks": [
+      { "id": 1, "start": 0, "size": 100, "state": "USED", "pid": 1 },
+      { "id": 2, "start": 100, "size": 100, "state": "USED", "pid": 2 },
+      { "id": 3, "start": 200, "size": 100, "state": "USED", "pid": 3 },
+      { "id": 4, "start": 300, "size": 700, "state": "FREE", "pid": 0 }
+    ]
+  },
+  "events": [
+    {
+      "seq": 1,
+      "t": 1734700002000,
+      "type": "BLOCK_FREED",
+      "kind": "state",
+      "pid": 2,
+      "data": { "blockId": 2, "pid": 2 }
+    },
+    {
+      "seq": 2,
+      "t": 1734700002050,
+      "type": "STATS_UPDATED",
+      "kind": "state",
+      "pid": 0,
+      "data": { "used": 200, "free": 800, "freeBlocks": 2, "largestFree": 700, "extFrag": 0.125, "allocOk": 3, "allocFail": 0, "compactions": 0 }
+    },
+    {
+      "seq": 3,
+      "t": 1734700002200,
+      "type": "BLOCK_FREED",
+      "kind": "state",
+      "pid": 1,
+      "data": { "blockId": 1, "pid": 1 }
+    },
+    {
+      "seq": 4,
+      "t": 1734700002250,
+      "type": "BLOCK_MERGED",
+      "kind": "state",
+      "pid": 1,
+      "data": { "keptId": 1, "removedIds": [2], "newSize": 200, "side": "right" }
+    },
+    {
+      "seq": 5,
+      "t": 1734700002300,
+      "type": "STATS_UPDATED",
+      "kind": "state",
+      "pid": 0,
+      "data": { "used": 100, "free": 900, "freeBlocks": 2, "largestFree": 700, "extFrag": 0.2222, "allocOk": 3, "allocFail": 0, "compactions": 0 }
+    },
+    {
+      "seq": 6,
+      "t": 1734700002450,
+      "type": "BLOCK_FREED",
+      "kind": "state",
+      "pid": 3,
+      "data": { "blockId": 3, "pid": 3 }
+    },
+    {
+      "seq": 7,
+      "t": 1734700002500,
+      "type": "BLOCK_MERGED",
+      "kind": "state",
+      "pid": 3,
+      "data": { "keptId": 1, "removedIds": [3, 4], "newSize": 1000, "side": "both" }
+    },
+    {
+      "seq": 8,
+      "t": 1734700002550,
+      "type": "STATS_UPDATED",
+      "kind": "state",
+      "pid": 0,
+      "data": { "used": 0, "free": 1000, "freeBlocks": 1, "largestFree": 1000, "extFrag": 0.0, "allocOk": 3, "allocFail": 0, "compactions": 0 }
+    }
+  ]
+}

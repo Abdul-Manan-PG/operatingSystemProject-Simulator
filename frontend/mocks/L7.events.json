@@ -1,0 +1,45 @@
+{
+  "lesson": "L7",
+  "initial": {
+    "total": 1000,
+    "policy": "FIRST_FIT",
+    "blocks": [
+      { "id": 1, "start": 0, "size": 300, "state": "FREE", "pid": 0 },
+      { "id": 2, "start": 300, "size": 700, "state": "FREE", "pid": 0 }
+    ]
+  },
+  "events": [
+    {
+      "seq": 1,
+      "t": 1734700006000,
+      "type": "MUTEX_LOCK",
+      "kind": "state",
+      "pid": 301,
+      "data": { "thread": "P301" }
+    },
+    {
+      "seq": 2,
+      "t": 1734700006050,
+      "type": "MUTEX_WAIT",
+      "kind": "state",
+      "pid": 302,
+      "data": { "thread": "P302", "holder": "P301" }
+    },
+    {
+      "seq": 3,
+      "t": 1734700006120,
+      "type": "MUTEX_UNLOCK",
+      "kind": "state",
+      "pid": 301,
+      "data": { "thread": "P301" }
+    },
+    {
+      "seq": 4,
+      "t": 1734700006220,
+      "type": "RACE_DETECTED",
+      "kind": "state",
+      "pid": 0,
+      "data": { "kind": "OVERLAP", "blockIds": [1] }
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend (Ubuntu C11 / Sanitizers / Valgrind)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build and analysis tools
+        run: sudo apt-get update && sudo apt-get install -y build-essential valgrind
+
+      - name: Build memsim (zero warnings)
+        run: make
+
+      - name: Run foundation unit tests
+        run: make test
+
+      - name: Build AddressSanitizer / UBSan target
+        run: make asan
+
+      - name: Build ThreadSanitizer target
+        run: make tsan
+
+      - name: Run Valgrind leak check on foundation tests
+        run: valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1 ./tests/test_foundation
+
+  frontend:
+    name: Frontend (Lint & TypeScript Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build

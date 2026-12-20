@@ -1,0 +1,254 @@
+import { useCallback, useEffect, useRef } from "react";
+import { MOCK_LESSONS } from "../data/lessons";
+import { playEvent } from "../engine/EventPlayer";
+import { useSimulatorStore } from "../store/useSimulatorStore";
+import type {
+  LessonId,
+  PlaybackMode,
+  Policy,
+  SimEvent,
+  Snapshot,
+  ViewId,
+} from "../types/simulator";
+
+const USE_MOCK = import.meta.env.VITE_USE_MOCK === "true";
+
+const isLessonId = (view: ViewId): view is LessonId =>
+  view === "L1" ||
+  view === "L2" ||
+  view === "L3" ||
+  view === "L4" ||
+  view === "L5" ||
+  view === "L6" ||
+  view === "L7" ||
+  view === "L8";
+
+export function useSimulator() {
+  const activeView = useSimulatorStore((s) => s.activeView);
+  const mode = useSimulatorStore((s) => s.mode);
+  const isPlaying = useSimulatorStore((s) => s.isPlaying);
+
+  const mockIndexRef = useRef(0);
+  const runningRef = useRef(false);
+  const generationRef = useRef(0);
+  const wsRef = useRef<WebSocket | null>(null);
+
+  const sleepWithMode = useCallback(async (units = 1): Promise<void> => {
+    const state = useSimulatorStore.getState();
+    if (state.mode === "fast" || state.reduceMotion) {
+      return;
+    }
+    const ms = Math.max(40, Math.round(state.speedMs * units));
+    await new Promise<void>((resolve) => {
+      window.setTimeout(resolve, ms);
+    });
+  }, []);
+
+  const resetLesson = useCallback((view: ViewId) => {
+    generationRef.current += 1;
+    runningRef.current = false;
+    mockIndexRef.current = 0;
+
+    const store = useSimulatorStore.getState();
+    store.setIsPlaying(false);
+
+    if (USE_MOCK && isLessonId(view)) {
+      const mock = MOCK_LESSONS[view];
+      store.loadInitialState(
+        mock.initial.total,
+        mock.initial.blocks,
+        mock.initial.policy ?? "FIRST_FIT",
+        mock.initial.queueCap ?? 5,
+      );
+      store.setConnectionStatus("mock");
+    }
+  }, []);
+
+  const stepOnce = useCallback(async () => {
+    const store = useSimulatorStore.getState();
+    if (USE_MOCK) {
+      if (!isLessonId(store.activeView)) return;
+      const mock = MOCK_LESSONS[store.activeView];
+      if (mockIndexRef.current >= mock.events.length) {
+        store.setCaption("Lesson complete. Press Reset to replay.");
+        store.setIsPlaying(false);
+        return;
+      }
+      const ev = mock.events[mockIndexRef.current];
+      mockIndexRef.current += 1;
+      await playEvent(ev, {
+        wait: sleepWithMode,
+        store: () => useSimulatorStore.getState(),
+      });
+      if (mockIndexRef.current >= mock.events.length) {
+        useSimulatorStore.getState().setIsPlaying(false);
+      }
+      return;
+    }
+
+    await fetch("/api/step", { method: "POST" }).catch(() => undefined);
+  }, [sleepWithMode]);
+
+  const playMockLoop = useCallback(async () => {
+    if (runningRef.current) return;
+    runningRef.current = true;
+    const myGen = generationRef.current;
+
+    while (
+      generationRef.current === myGen &&
+      useSimulatorStore.getState().isPlaying
+    ) {
+      const view = useSimulatorStore.getState().activeView;
+      if (!isLessonId(view)) break;
+
+      const mock = MOCK_LESSONS[view];
+      if (mockIndexRef.current >= mock.events.length) {
+        useSimulatorStore.getState().setIsPlaying(false);
+        useSimulatorStore
+          .getState()
+          .setCaption("Lesson complete. Press Reset to replay.");
+        break;
+      }
+
+      const ev = mock.events[mockIndexRef.current];
+      mockIndexRef.current += 1;
+      await playEvent(ev, {
+        wait: sleepWithMode,
+        store: () => useSimulatorStore.getState(),
+      });
+    }
+
+    if (generationRef.current === myGen) {
+      runningRef.current = false;
+    }
+  }, [sleepWithMode]);
+
+  // Load initial state on view change in mock mode
+  useEffect(() => {
+    if (USE_MOCK) {
+      resetLesson(activeView);
+    }
+  }, [activeView, resetLesson]);
+
+  // Drive mock playback loop when playing
+  useEffect(() => {
+    if (USE_MOCK && isPlaying && mode !== "step") {
+      void playMockLoop();
+    }
+  }, [isPlaying, mode, playMockLoop]);
+
+  // Live mode: WebSocket + periodic /api/snapshot resync
+  useEffect(() => {
+    if (USE_MOCK) {
+      useSimulatorStore.getState().setConnectionStatus("mock");
+      return;
+    }
+
+    let cancelled = false;
+    let reconnectTimer: number | undefined;
+
+    const fetchSnapshot = async () => {
+      try {
+        const res = await fetch("/api/snapshot");
+        if (!res.ok) return;
+        const snap = (await res.json()) as Snapshot;
+        if (!cancelled) {
+          useSimulatorStore.getState().applySnapshot(snap);
+        }
+      } catch {
+        if (!cancelled) {
+          useSimulatorStore.getState().setConnectionStatus("reconnecting");
+        }
+      }
+    };
+
+    const connectWs = () => {
+      if (cancelled) return;
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        if (cancelled) return;
+        useSimulatorStore.getState().setConnectionStatus("connected");
+        void fetchSnapshot();
+      };
+
+      ws.onmessage = (msg) => {
+        try {
+          const ev = JSON.parse(String(msg.data)) as SimEvent;
+          void playEvent(ev, {
+            wait: sleepWithMode,
+            store: () => useSimulatorStore.getState(),
+          });
+        } catch {
+          // Ignore malformed frame and rely on snapshot resync
+        }
+      };
+
+      ws.onclose = () => {
+        if (cancelled) return;
+        useSimulatorStore.getState().setConnectionStatus("reconnecting");
+        reconnectTimer = window.setTimeout(connectWs, 1500);
+      };
+
+      ws.onerror = () => {
+        ws.close();
+      };
+    };
+
+    connectWs();
+    const resyncId = window.setInterval(() => void fetchSnapshot(), 2000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(resyncId);
+      if (reconnectTimer !== undefined) {
+        window.clearTimeout(reconnectTimer);
+      }
+      wsRef.current?.close();
+    };
+  }, [sleepWithMode]);
+
+  const changePolicy = useCallback(async (policy: Policy) => {
+    useSimulatorStore.getState().setPolicy(policy);
+    if (!USE_MOCK) {
+      await fetch("/api/policy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ policy }),
+      }).catch(() => undefined);
+    }
+  }, []);
+
+  const changeMode = useCallback(async (nextMode: PlaybackMode) => {
+    useSimulatorStore.getState().setMode(nextMode);
+    if (!USE_MOCK) {
+      await fetch("/api/mode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: nextMode }),
+      }).catch(() => undefined);
+    }
+  }, []);
+
+  const changeSpeed = useCallback(async (ms: number) => {
+    useSimulatorStore.getState().setSpeedMs(ms);
+    if (!USE_MOCK) {
+      await fetch("/api/speed", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ms }),
+      }).catch(() => undefined);
+    }
+  }, []);
+
+  return {
+    useMock: USE_MOCK,
+    stepOnce,
+    resetLesson,
+    changePolicy,
+    changeMode,
+    changeSpeed,
+  };
+}

@@ -1,0 +1,75 @@
+{
+  "lesson": "L4",
+  "initial": {
+    "total": 1000,
+    "policy": "FIRST_FIT",
+    "blocks": [
+      { "id": 1, "start": 0, "size": 100, "state": "USED", "pid": 1 },
+      { "id": 2, "start": 100, "size": 150, "state": "FREE", "pid": 0 },
+      { "id": 3, "start": 250, "size": 100, "state": "USED", "pid": 2 },
+      { "id": 4, "start": 350, "size": 150, "state": "FREE", "pid": 0 },
+      { "id": 5, "start": 500, "size": 100, "state": "USED", "pid": 3 },
+      { "id": 6, "start": 600, "size": 150, "state": "FREE", "pid": 0 },
+      { "id": 7, "start": 750, "size": 100, "state": "USED", "pid": 4 },
+      { "id": 8, "start": 850, "size": 150, "state": "FREE", "pid": 0 }
+    ]
+  },
+  "events": [
+    {
+      "seq": 1,
+      "t": 1734700003000,
+      "type": "REQUEST_CREATED",
+      "kind": "state",
+      "pid": 9,
+      "data": { "pid": 9, "size": 300 }
+    },
+    {
+      "seq": 2,
+      "t": 1734700003050,
+      "type": "FIT_SCAN",
+      "kind": "decorative",
+      "pid": 9,
+      "data": { "blockId": 2, "start": 100, "size": 150, "fits": false }
+    },
+    {
+      "seq": 3,
+      "t": 1734700003100,
+      "type": "FIT_SCAN",
+      "kind": "decorative",
+      "pid": 9,
+      "data": { "blockId": 4, "start": 350, "size": 150, "fits": false }
+    },
+    {
+      "seq": 4,
+      "t": 1734700003150,
+      "type": "FIT_SCAN",
+      "kind": "decorative",
+      "pid": 9,
+      "data": { "blockId": 6, "start": 600, "size": 150, "fits": false }
+    },
+    {
+      "seq": 5,
+      "t": 1734700003200,
+      "type": "FIT_SCAN",
+      "kind": "decorative",
+      "pid": 9,
+      "data": { "blockId": 8, "start": 850, "size": 150, "fits": false }
+    },
+    {
+      "seq": 6,
+      "t": 1734700003260,
+      "type": "ALLOC_FAILED",
+      "kind": "state",
+      "pid": 9,
+      "data": { "pid": 9, "size": 300, "reason": "FRAGMENTED", "totalFree": 600, "largest": 150 }
+    },
+    {
+      "seq": 7,
+      "t": 1734700003300,
+      "type": "STATS_UPDATED",
+      "kind": "state",
+      "pid": 0,
+      "data": { "used": 400, "free": 600, "freeBlocks": 4, "largestFree": 150, "extFrag": 0.75, "allocOk": 4, "allocFail": 1, "compactions": 0 }
+    }
+  ]
+}

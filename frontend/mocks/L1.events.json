@@ -1,0 +1,76 @@
+{
+  "lesson": "L1",
+  "initial": {
+    "total": 1000,
+    "policy": "FIRST_FIT",
+    "blocks": [
+      { "id": 1, "start": 0, "size": 1000, "state": "FREE", "pid": 0 }
+    ]
+  },
+  "events": [
+    {
+      "seq": 1,
+      "t": 1734700000001,
+      "type": "REQUEST_CREATED",
+      "kind": "state",
+      "pid": 101,
+      "data": { "pid": 101, "size": 200 }
+    },
+    {
+      "seq": 2,
+      "t": 1734700000050,
+      "type": "FIT_CHOSEN",
+      "kind": "state",
+      "pid": 101,
+      "data": { "blockId": 1, "policy": "FIRST_FIT" }
+    },
+    {
+      "seq": 3,
+      "t": 1734700000100,
+      "type": "BLOCK_SPLIT",
+      "kind": "state",
+      "pid": 101,
+      "data": { "blockId": 1, "usedId": 2, "remainderId": 3, "pid": 101, "usedSize": 200, "remSize": 800 }
+    },
+    {
+      "seq": 4,
+      "t": 1734700000120,
+      "type": "STATS_UPDATED",
+      "kind": "state",
+      "pid": 0,
+      "data": { "used": 200, "free": 800, "freeBlocks": 1, "largestFree": 800, "extFrag": 0.0, "allocOk": 1, "allocFail": 0, "compactions": 0 }
+    },
+    {
+      "seq": 5,
+      "t": 1734700000300,
+      "type": "REQUEST_CREATED",
+      "kind": "state",
+      "pid": 102,
+      "data": { "pid": 102, "size": 300 }
+    },
+    {
+      "seq": 6,
+      "t": 1734700000350,
+      "type": "FIT_CHOSEN",
+      "kind": "state",
+      "pid": 102,
+      "data": { "blockId": 3, "policy": "FIRST_FIT" }
+    },
+    {
+      "seq": 7,
+      "t": 1734700000400,
+      "type": "BLOCK_SPLIT",
+      "kind": "state",
+      "pid": 102,
+      "data": { "blockId": 3, "usedId": 4, "remainderId": 5, "pid": 102, "usedSize": 300, "remSize": 500 }
+    },
+    {
+      "seq": 8,
+      "t": 1734700000420,
+      "type": "STATS_UPDATED",
+      "kind": "state",
+      "pid": 0,
+      "data": { "used": 500, "free": 500, "freeBlocks": 1, "largestFree": 500, "extFrag": 0.0, "allocOk": 2, "allocFail": 0, "compactions": 0 }
+    }
+  ]
+}

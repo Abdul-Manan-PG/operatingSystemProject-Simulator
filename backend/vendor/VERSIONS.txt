@@ -1,0 +1,31 @@
+# Vendored Libraries
+
+Pinned third-party single-file C libraries committed per rules.md (R-V7).
+
+## mongoose
+- Version: 7.24
+- Repository: https://github.com/cesanta/mongoose
+- License: GPLv2 (or commercial license from Cesanta)
+- Sources:
+  - mongoose.c
+    - URL: https://raw.githubusercontent.com/cesanta/mongoose/7.24/mongoose.c
+    - Size: 1324929 bytes
+    - SHA256: e9da98e6b76b15b8955802ee6b8aa7c8be00f691d52f6212ff9299b244ca2018
+  - mongoose.h
+    - URL: https://raw.githubusercontent.com/cesanta/mongoose/7.24/mongoose.h
+    - Size: 231800 bytes
+    - SHA256: d12bfdd9dcc88df21825bd6e93577177714b0d42f601af94e56c6f4512a97d3c
+
+## cJSON
+- Version: v1.7.19
+- Repository: https://github.com/DaveGamble/cJSON
+- License: MIT
+- Sources:
+  - cJSON.c
+    - URL: https://raw.githubusercontent.com/DaveGamble/cJSON/v1.7.19/cJSON.c
+    - Size: 80399 bytes
+    - SHA256: 298581a04a36c0165da4b0aade235c23088cb2faa58651d720ea2f3706ed0b0d
+  - cJSON.h
+    - URL: https://raw.githubusercontent.com/DaveGamble/cJSON/v1.7.19/cJSON.h
+    - Size: 16394 bytes
+    - SHA256: 25b0145150d500498e4d209cec69c18c42cf818bffcc54690be3b895a2a16dee
