@@ -135,8 +135,17 @@ void    pool_set_auto_compact(MemoryPool *p, int enabled);
 void    pool_snapshot(MemoryPool *p, Snapshot *out);    // copy taken under lock
 
 void    queue_init(RequestQueue *q);
+int     queue_init_cap(RequestQueue *q, int capacity);
+void    queue_set_event_bus(RequestQueue *q, EventBus *bus);
+int     queue_reset_cap(RequestQueue *q, int capacity);
 void    queue_put(RequestQueue *q, Request r);          // producer
 Request queue_get(RequestQueue *q);                     // consumer
+void    queue_signal_shutdown(RequestQueue *q);
+void    queue_put_stop(RequestQueue *q);                // REQ_STOP poison pill
+
+int     pool_reset(MemoryPool *p, int size, Policy pol); // safe reset under pool->lock
+void    threads_reap_finished(SimContext *ctx);
+void    threads_wait_idle(SimContext *ctx);
 
 int     proc_add(ProcessTable *pt, int pid, int size);  // 0 ok, -2 duplicate active PID, -1 invalid/full
 int     proc_set_running(ProcessTable *pt, int pid, int start);

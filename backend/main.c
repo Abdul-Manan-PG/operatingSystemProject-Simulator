@@ -112,6 +112,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     pool_set_event_bus(&ctx.pool, &ctx.events);
+    queue_set_event_bus(&ctx.queue, &ctx.events);
 
     int rc = 0;
     if (threads_start_allocator(&ctx) != 0) {

@@ -152,6 +152,8 @@ export interface FailedRequestInfo {
 
 export interface AllocateResult {
   ok: boolean;
+  queued?: boolean;
+  holdMs?: number;
   allocated?: boolean;
   pid?: number;
   size?: number;

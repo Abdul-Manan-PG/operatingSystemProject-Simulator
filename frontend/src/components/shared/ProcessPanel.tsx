@@ -22,7 +22,7 @@ export function ProcessPanel({
   const [killPid, setKillPid] = useState(999);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{
-    kind: "ok" | "error";
+    kind: "ok" | "error" | "info";
     text: string;
   } | null>(null);
 
@@ -49,7 +49,13 @@ export function ProcessPanel({
       return;
     }
 
-    if (res.allocated) {
+    if (res.queued) {
+      setFeedback({
+        kind: "info",
+        text: `Queued P${pidInput} (${sizeInput} KB) via producer thread.`,
+      });
+      setPidInput((prev) => prev + 1);
+    } else if (res.allocated) {
       setFeedback({
         kind: "ok",
         text: `Created P${pidInput} (${sizeInput} KB) at ${res.start}–${(res.start ?? 0) + sizeInput - 1}.`,

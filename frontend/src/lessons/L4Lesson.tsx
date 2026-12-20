@@ -28,7 +28,7 @@ export function L4Lesson() {
   const [sizeInput, setSizeInput] = useState(300);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{
-    kind: "ok" | "error";
+    kind: "ok" | "error" | "info";
     text: string;
   } | null>(null);
 
@@ -55,7 +55,13 @@ export function L4Lesson() {
       return;
     }
 
-    if (res.allocated) {
+    if (res.queued) {
+      setFeedback({
+        kind: "info",
+        text: `Queued P${pidInput} (${sizeInput} KB) — watch the scan & failure reason.`,
+      });
+      setPidInput((prev) => prev + 1);
+    } else if (res.allocated) {
       setFeedback({
         kind: "ok",
         text: `Allocated P${pidInput} (${sizeInput} KB) at ${res.start}–${(res.start ?? 0) + sizeInput - 1}.`,

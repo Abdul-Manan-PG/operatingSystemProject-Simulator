@@ -81,8 +81,9 @@ const handlers: Record<EventType, EventHandler> = {
       empty: asNumber(e.data.empty),
       full: asNumber(e.data.full),
     });
+    ctx.store().setThreadState(`P${e.pid}`, "running");
     ctx.store().setCaption(`P${e.pid} placed into bounded request queue.`);
-    await ctx.wait(1);
+    await ctx.wait(0.9);
   },
   QUEUE_GET: async (e, ctx) => {
     ctx.store().updateQueue({
@@ -91,8 +92,9 @@ const handlers: Record<EventType, EventHandler> = {
       empty: asNumber(e.data.empty),
       full: asNumber(e.data.full),
     });
+    ctx.store().setThreadState("Allocator", "running");
     ctx.store().setCaption(`Allocator thread dequeued P${e.pid}.`);
-    await ctx.wait(1);
+    await ctx.wait(0.9);
   },
   SEM_WAIT_BLOCKED: async (e, ctx) => {
     const sem = asString(e.data.sem);

@@ -54,7 +54,9 @@ void event_bus_shutdown(EventBus *bus) {
         (void)pthread_mutex_unlock(&bus->mutex);
     }
     /* Wake any thread blocked in pace() under MODE_STEP. */
-    (void)sem_post(&bus->step_sem);
+    for (int i = 0; i < 4; i++) {
+        (void)sem_post(&bus->step_sem);
+    }
 }
 
 void event_bus_destroy(EventBus *bus) {

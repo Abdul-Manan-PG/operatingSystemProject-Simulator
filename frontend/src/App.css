@@ -926,3 +926,101 @@
   font-size: 0.82rem;
   font-weight: 600;
 }
+
+/* Phase 5: Producer-Consumer Queue, SemaphorePanel, ThreadLanes */
+.mode-active {
+  border-color: var(--accent);
+  background: rgba(56, 189, 248, 0.2);
+  color: #e0f2fe;
+  font-weight: 600;
+}
+
+.l6-sync-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.75rem;
+}
+
+.sem-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem;
+  margin-top: 0.35rem;
+}
+
+.sem-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.55rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  text-align: center;
+}
+
+.sem-card.sem-zero {
+  border-color: var(--warn);
+  background: rgba(245, 158, 11, 0.16);
+}
+
+.sem-name {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.sem-value {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, monospace;
+}
+
+.sem-hint {
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.sem-zero .sem-hint {
+  color: #fde68a;
+  font-weight: 600;
+}
+
+.lane-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+}
+
+.lane-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.4rem 0.65rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.8rem;
+}
+
+.lane-consumer {
+  margin-top: 0.25rem;
+  border-color: var(--accent);
+}
+
+.lane-blocked-empty,
+.lane-blocked-full,
+.lane-blocked-mutex {
+  border-color: var(--warn);
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.lane-running {
+  border-color: var(--ok);
+}
+
+.lane-name {
+  font-weight: 600;
+}

@@ -7,7 +7,7 @@ CORE_SRC = ../src/memory.c ../src/alloc.c ../src/free.c ../src/queue.c \
            ../src/threads.c ../src/process.c ../src/stats.c ../src/events.c
 
 CJSON_OBJ = cJSON.o
-TEST_BINS = test_foundation test_alloc test_free test_process_stats test_compact
+TEST_BINS = test_foundation test_alloc test_free test_process_stats test_compact test_concurrency
 
 all: $(TEST_BINS)
 
@@ -29,14 +29,22 @@ test_process_stats: test_process_stats.c $(CORE_SRC) $(CJSON_OBJ) ../include/mem
 test_compact: test_compact.c $(CORE_SRC) $(CJSON_OBJ) ../include/memsim.h
 	$(CC) $(CFLAGS) test_compact.c $(CORE_SRC) $(CJSON_OBJ) -o test_compact $(LDFLAGS)
 
+test_concurrency: test_concurrency.c $(CORE_SRC) $(CJSON_OBJ) ../include/memsim.h
+	$(CC) $(CFLAGS) test_concurrency.c $(CORE_SRC) $(CJSON_OBJ) -o test_concurrency $(LDFLAGS)
+
+tsan-test: test_concurrency.c $(CORE_SRC) ../vendor/cJSON.c ../include/memsim.h
+	$(CC) $(VENDOR_CFLAGS) -fsanitize=thread test_concurrency.c $(CORE_SRC) ../vendor/cJSON.c -I../include -o test_concurrency_tsan $(LDFLAGS)
+	./test_concurrency_tsan
+
 run: $(TEST_BINS)
 	./test_foundation
 	./test_alloc
 	./test_free
 	./test_process_stats
 	./test_compact
+	./test_concurrency
 
 clean:
-	rm -f $(TEST_BINS) $(CJSON_OBJ) *.o
+	rm -f $(TEST_BINS) test_concurrency_tsan $(CJSON_OBJ) *.o
 
-.PHONY: all run clean
+.PHONY: all run tsan-test clean

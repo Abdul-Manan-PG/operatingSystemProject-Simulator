@@ -64,6 +64,44 @@ void pool_destroy(MemoryPool *p) {
     (void)pthread_mutex_destroy(&p->lock);
 }
 
+int pool_reset(MemoryPool *p, int size, Policy pol) {
+    if (p == NULL || size <= 0) {
+        return -1;
+    }
+
+    Block *initial = (Block *)malloc(sizeof(Block));
+    if (initial == NULL) {
+        return -1;
+    }
+
+    initial->id    = 1;
+    initial->start = 0;
+    initial->size  = size;
+    initial->state = BLOCK_FREE;
+    initial->pid   = 0;
+    initial->next  = NULL;
+    initial->prev  = NULL;
+
+    if (pthread_mutex_lock(&p->lock) != 0) {
+        free(initial);
+        return -1;
+    }
+
+    free_block_list(p->head);
+    p->head          = initial;
+    p->total_size    = size;
+    p->policy        = pol;
+    p->alloc_ok      = 0;
+    p->alloc_fail    = 0;
+    p->compactions   = 0;
+    p->next_block_id = 2;
+    p->auto_compact  = 0;
+    /* Preserve p->events and p->unsafe_mode. */
+
+    (void)pthread_mutex_unlock(&p->lock);
+    return 0;
+}
+
 void pool_snapshot(SimContext *ctx, Snapshot *out) {
     if (ctx == NULL || out == NULL) {
         return;
@@ -378,6 +416,13 @@ int pool_load_scenario(MemoryPool *p, const char *scenario_id) {
         next_id      = 9;
         alloc_ok     = 4;
         auto_compact = 1;
+    } else if (strcmp(scenario_id, "L6") == 0) {
+        specs        = l1_specs;
+        count        = sizeof(l1_specs) / sizeof(l1_specs[0]);
+        total_size   = 1000;
+        next_id      = 2;
+        alloc_ok     = 0;
+        auto_compact = 0;
     } else {
         return -1;
     }

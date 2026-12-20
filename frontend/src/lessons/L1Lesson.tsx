@@ -52,7 +52,13 @@ export function L1Lesson() {
       return;
     }
 
-    if (res.allocated) {
+    if (res.queued) {
+      setFeedback({
+        kind: "info",
+        text: `Queued P${pidInput} (${sizeInput} KB) — watch the allocator thread process it.`,
+      });
+      setPidInput((prev) => prev + 1);
+    } else if (res.allocated) {
       setFeedback({
         kind: "ok",
         text: `Allocated P${pidInput} (${sizeInput} KB) at address ${res.start}–${(res.start ?? 0) + sizeInput - 1}.`,
