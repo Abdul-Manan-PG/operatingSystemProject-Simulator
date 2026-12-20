@@ -248,6 +248,39 @@ int pool_load_scenario(MemoryPool *p, const char *scenario_id) {
         { 9, 1330, 600, BLOCK_FREE, 0 }
     };
 
+    /* S-04 / L3-none: freeing P2 leaves a 100 KB hole with no free neighbour. */
+    static const BlockSpec l3_none_specs[] = {
+        { 1,   0, 100, BLOCK_USED, 1 },
+        { 2, 100, 100, BLOCK_USED, 2 },
+        { 3, 200, 100, BLOCK_USED, 3 },
+        { 4, 300, 700, BLOCK_FREE, 0 }
+    };
+
+    /* L3-left: freeing P2 merges left with block #1 (0-199). */
+    static const BlockSpec l3_left_specs[] = {
+        { 1,   0, 100, BLOCK_FREE, 0 },
+        { 2, 100, 100, BLOCK_USED, 2 },
+        { 3, 200, 100, BLOCK_USED, 3 },
+        { 4, 300, 700, BLOCK_FREE, 0 }
+    };
+
+    /* L3-right: freeing P1 merges right with block #2 (0-199). */
+    static const BlockSpec l3_right_specs[] = {
+        { 1,   0, 100, BLOCK_USED, 1 },
+        { 2, 100, 100, BLOCK_FREE, 0 },
+        { 3, 200, 100, BLOCK_USED, 3 },
+        { 4, 300, 700, BLOCK_FREE, 0 }
+    };
+
+    /* L3-both: freeing P2 merges left (100) + P2 (50) + right (70) = 220 KB. */
+    static const BlockSpec l3_both_specs[] = {
+        { 1,   0, 100, BLOCK_FREE, 0 },
+        { 2, 100,  50, BLOCK_USED, 2 },
+        { 3, 150,  70, BLOCK_FREE, 0 },
+        { 4, 220, 180, BLOCK_USED, 3 },
+        { 5, 400, 600, BLOCK_FREE, 0 }
+    };
+
     const BlockSpec *specs = NULL;
     size_t count = 0;
     int total_size = 0;
@@ -266,6 +299,31 @@ int pool_load_scenario(MemoryPool *p, const char *scenario_id) {
         total_size = 1930;
         next_id    = 10;
         alloc_ok   = 4;
+    } else if (strcmp(scenario_id, "L3") == 0 ||
+               strcmp(scenario_id, "L3-none") == 0) {
+        specs      = l3_none_specs;
+        count      = sizeof(l3_none_specs) / sizeof(l3_none_specs[0]);
+        total_size = 1000;
+        next_id    = 5;
+        alloc_ok   = 3;
+    } else if (strcmp(scenario_id, "L3-left") == 0) {
+        specs      = l3_left_specs;
+        count      = sizeof(l3_left_specs) / sizeof(l3_left_specs[0]);
+        total_size = 1000;
+        next_id    = 5;
+        alloc_ok   = 2;
+    } else if (strcmp(scenario_id, "L3-right") == 0) {
+        specs      = l3_right_specs;
+        count      = sizeof(l3_right_specs) / sizeof(l3_right_specs[0]);
+        total_size = 1000;
+        next_id    = 5;
+        alloc_ok   = 2;
+    } else if (strcmp(scenario_id, "L3-both") == 0) {
+        specs      = l3_both_specs;
+        count      = sizeof(l3_both_specs) / sizeof(l3_both_specs[0]);
+        total_size = 1000;
+        next_id    = 6;
+        alloc_ok   = 2;
     } else {
         return -1;
     }

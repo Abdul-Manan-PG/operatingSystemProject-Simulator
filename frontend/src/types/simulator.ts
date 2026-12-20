@@ -2,7 +2,13 @@ export type BlockState = "FREE" | "USED";
 export type Policy = "FIRST_FIT" | "BEST_FIT" | "WORST_FIT";
 export type PlaybackMode = "play" | "step" | "fast";
 export type EventKind = "state" | "decorative";
-export type BlockFx = "scan-ok" | "scan-no" | "chosen" | "moving" | "race";
+export type BlockFx =
+  | "scan-ok"
+  | "scan-no"
+  | "chosen"
+  | "moving"
+  | "merging"
+  | "race";
 export type ThreadStatus =
   | "running"
   | "blocked-empty"
@@ -141,6 +147,14 @@ export interface AllocateResult {
   size?: number;
   start?: number;
   reason?: string;
+  error?: string;
+}
+
+export interface TerminateResult {
+  ok: boolean;
+  freed?: boolean;
+  pid?: number;
+  blocksFreed?: number;
   error?: string;
 }
 

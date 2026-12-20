@@ -7,6 +7,7 @@ const FX_LABELS: Record<BlockFx, string> = {
   "scan-no": "too small",
   chosen: "chosen",
   moving: "moving",
+  merging: "merging",
   race: "RACE!",
 };
 
@@ -16,6 +17,9 @@ interface MemoryBarProps {
   blocks?: VBlock[];
   banner?: string | null;
   requestToken?: RequestToken | null;
+  mergeLabel?: string | null;
+  selectedPid?: number | null;
+  onSelectBlock?: (block: VBlock) => void;
   compact?: boolean;
 }
 
@@ -24,6 +28,7 @@ export function MemoryBar(props: MemoryBarProps) {
   const storeBlocks = useSimulatorStore((s) => s.visual.blocks);
   const storeBanner = useSimulatorStore((s) => s.visual.banner);
   const storeToken = useSimulatorStore((s) => s.requestToken);
+  const storeMergeLabel = useSimulatorStore((s) => s.mergeLabel);
   const reduceMotion = useSimulatorStore((s) => s.reduceMotion);
 
   const total = props.total ?? storeTotal;
@@ -31,6 +36,8 @@ export function MemoryBar(props: MemoryBarProps) {
   const banner = props.banner !== undefined ? props.banner : storeBanner;
   const requestToken =
     props.requestToken !== undefined ? props.requestToken : storeToken;
+  const mergeLabel =
+    props.mergeLabel !== undefined ? props.mergeLabel : storeMergeLabel;
   const title = props.title ?? `Memory Map (${total} KB)`;
   const safeTotal = total > 0 ? total : 1;
 
@@ -64,6 +71,22 @@ export function MemoryBar(props: MemoryBarProps) {
         )}
       </AnimatePresence>
 
+      <AnimatePresence>
+        {mergeLabel && (
+          <motion.div
+            key={`merge-${mergeLabel}`}
+            className="merge-equation-pill"
+            initial={reduceMotion ? false : { opacity: 0, scale: 0.94 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={reduceMotion ? undefined : { opacity: 0, scale: 0.96 }}
+            transition={{ duration: reduceMotion ? 0 : 0.2 }}
+            role="status"
+          >
+            Coalescing: <strong>{mergeLabel}</strong>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {banner && (
         <div className="sim-banner" role="status">
           {banner}
@@ -76,6 +99,13 @@ export function MemoryBar(props: MemoryBarProps) {
             const widthPct = Math.max((b.size / safeTotal) * 100, 4);
             const endAddr = b.start + b.size - 1;
             const fxClass = b.fx ? `block-fx-${b.fx}` : "";
+            const isSelectable =
+              Boolean(props.onSelectBlock) && b.state === "USED";
+            const isSelected =
+              b.state === "USED" &&
+              props.selectedPid !== undefined &&
+              props.selectedPid !== null &&
+              b.pid === props.selectedPid;
             return (
               <motion.div
                 key={b.id}
@@ -86,9 +116,28 @@ export function MemoryBar(props: MemoryBarProps) {
                 transition={{ duration: reduceMotion ? 0 : 0.25 }}
                 className={`mem-block ${
                   b.state === "USED" ? "mem-used" : "mem-free"
-                } ${fxClass}`}
+                } ${fxClass} ${isSelectable ? "clickable" : ""} ${
+                  isSelected ? "selected" : ""
+                }`}
                 style={{ flexGrow: b.size, flexBasis: `${widthPct}%` }}
                 title={`Block #${b.id}: ${b.start}-${endAddr} (${b.size} KB)`}
+                role={isSelectable ? "button" : undefined}
+                tabIndex={isSelectable ? 0 : undefined}
+                onClick={
+                  isSelectable && props.onSelectBlock
+                    ? () => props.onSelectBlock?.(b)
+                    : undefined
+                }
+                onKeyDown={
+                  isSelectable && props.onSelectBlock
+                    ? (e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          props.onSelectBlock?.(b);
+                        }
+                      }
+                    : undefined
+                }
               >
                 <span className="block-title">
                   {b.state === "USED" ? `P${b.pid}` : "FREE"}

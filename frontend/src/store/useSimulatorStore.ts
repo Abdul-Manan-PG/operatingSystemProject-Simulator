@@ -52,6 +52,7 @@ interface SimulatorStore {
   eventLog: LogEntry[];
   caption: string;
   requestToken: RequestToken | null;
+  mergeLabel: string | null;
 
   setActiveView: (view: ViewId) => void;
   setMode: (mode: PlaybackMode) => void;
@@ -61,6 +62,7 @@ interface SimulatorStore {
   setConnectionStatus: (status: ConnectionStatus) => void;
   setCaption: (text: string) => void;
   setRequestToken: (token: RequestToken | null) => void;
+  setMergeLabel: (label: string | null) => void;
 
   loadInitialState: (
     total: number,
@@ -111,6 +113,7 @@ export const useSimulatorStore = create<SimulatorStore>((set) => ({
   eventLog: [],
   caption: "Press Play or Step to begin playback.",
   requestToken: null,
+  mergeLabel: null,
 
   setActiveView: (activeView) => set({ activeView }),
   setMode: (mode) => set({ mode }),
@@ -120,6 +123,7 @@ export const useSimulatorStore = create<SimulatorStore>((set) => ({
   setConnectionStatus: (connectionStatus) => set({ connectionStatus }),
   setCaption: (caption) => set({ caption }),
   setRequestToken: (requestToken) => set({ requestToken }),
+  setMergeLabel: (mergeLabel) => set({ mergeLabel }),
 
   loadInitialState: (total, blocks, policy = "FIRST_FIT", queueCap = 5) =>
     set(() => {
@@ -160,6 +164,7 @@ export const useSimulatorStore = create<SimulatorStore>((set) => ({
         },
         eventLog: [],
         requestToken: null,
+        mergeLabel: null,
         caption: "Ready. Press Play or Step to run this lesson.",
       };
     }),
