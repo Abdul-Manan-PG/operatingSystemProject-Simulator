@@ -135,6 +135,11 @@ void    queue_init(RequestQueue *q);
 void    queue_put(RequestQueue *q, Request r);          // producer
 Request queue_get(RequestQueue *q);                     // consumer
 
+int     proc_add(ProcessTable *pt, int pid, int size);  // 0 ok, -2 duplicate active PID, -1 invalid/full
+int     proc_set_running(ProcessTable *pt, int pid, int start);
+int     proc_remove(ProcessTable *pt, int pid);
+void    proc_table_sync_from_pool(ProcessTable *pt, MemoryPool *p);
+
 void    emit_event(EventType t, int pid, const char *json_data);
 void    pace(void);                                     // play / step / fast
 ```

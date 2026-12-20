@@ -84,6 +84,7 @@ export function useSimulator() {
     store.setIsPlaying(false);
     store.setRequestToken(null);
     store.setMergeLabel(null);
+    store.setFailedRequest(null);
     store.setBanner(null);
 
     if (USE_MOCK && isLessonId(view)) {
@@ -98,7 +99,7 @@ export function useSimulator() {
       return;
     }
 
-    if (!USE_MOCK && (view === "L1" || view === "L2" || view === "L3")) {
+    if (!USE_MOCK && (view === "L1" || view === "L2" || view === "L3" || view === "L4")) {
       try {
         const res = await fetch(`/api/scenario/${view}`, { method: "POST" });
         if (res.ok) {
@@ -174,6 +175,51 @@ export function useSimulator() {
     }
   }, [sleepWithMode]);
 
+  const refreshSnapshot = useCallback(async () => {
+    if (USE_MOCK) return;
+    try {
+      const res = await fetch("/api/snapshot");
+      if (!res.ok) return;
+      const snap = (await res.json()) as Snapshot;
+      useSimulatorStore.getState().applySnapshot(snap);
+    } catch {
+      useSimulatorStore.getState().setConnectionStatus("reconnecting");
+    }
+  }, []);
+
+  const initPool = useCallback(
+    async (size: number, policy: Policy): Promise<boolean> => {
+      if (USE_MOCK) return false;
+      wsQueueRef.current = [];
+      const store = useSimulatorStore.getState();
+      store.setIsPlaying(false);
+      store.setRequestToken(null);
+      store.setMergeLabel(null);
+      store.setFailedRequest(null);
+      store.setBanner(null);
+
+      try {
+        const res = await fetch("/api/init", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ size, policy }),
+        });
+        if (!res.ok) return false;
+        const snap = (await res.json()) as Snapshot;
+        useSimulatorStore.getState().applySnapshot(snap);
+        useSimulatorStore.getState().resetLog();
+        useSimulatorStore
+          .getState()
+          .setCaption(`Initialized ${size} KB pool (${policy}).`);
+        return true;
+      } catch {
+        useSimulatorStore.getState().setConnectionStatus("reconnecting");
+        return false;
+      }
+    },
+    [],
+  );
+
   const allocateProcess = useCallback(
     async (pid: number, size: number): Promise<AllocateResult> => {
       if (USE_MOCK) {
@@ -205,6 +251,7 @@ export function useSimulator() {
             error: body.error ?? `Request failed (${res.status})`,
           };
         }
+        await refreshSnapshot();
         return {
           ok: true,
           allocated: body.allocated,
@@ -217,7 +264,7 @@ export function useSimulator() {
         return { ok: false, error: "Could not reach backend server." };
       }
     },
-    [],
+    [refreshSnapshot],
   );
 
   const terminateProcess = useCallback(
@@ -246,6 +293,7 @@ export function useSimulator() {
             error: body.error ?? `Request failed (${res.status})`,
           };
         }
+        await refreshSnapshot();
         return {
           ok: true,
           freed: body.freed,
@@ -256,7 +304,7 @@ export function useSimulator() {
         return { ok: false, error: "Could not reach backend server." };
       }
     },
-    [],
+    [refreshSnapshot],
   );
 
   const loadScenario = useCallback(async (scenarioId: string): Promise<boolean> => {
@@ -266,6 +314,7 @@ export function useSimulator() {
     store.setIsPlaying(false);
     store.setRequestToken(null);
     store.setMergeLabel(null);
+    store.setFailedRequest(null);
     store.setBanner(null);
 
     try {
@@ -485,6 +534,8 @@ export function useSimulator() {
     allocateProcess,
     terminateProcess,
     loadScenario,
+    initPool,
+    refreshSnapshot,
     runL2LiveComparison,
     sleepWithMode,
   };

@@ -11,6 +11,8 @@ import type { LessonId } from "../types/simulator";
 import { L1Lesson } from "./L1Lesson";
 import { L2Lesson } from "./L2Lesson";
 import { L3Lesson } from "./L3Lesson";
+import { L4Lesson } from "./L4Lesson";
+import { SandboxPage } from "./SandboxPage";
 
 const isLesson = (view: string): view is LessonId => view in LESSON_MAP;
 
@@ -121,5 +123,7 @@ export function LessonView() {
   if (activeView === "L1") return <L1Lesson />;
   if (activeView === "L2") return <L2Lesson />;
   if (activeView === "L3") return <L3Lesson />;
+  if (activeView === "L4") return <L4Lesson />;
+  if (activeView === "sandbox") return <SandboxPage />;
   return <PlaceholderLessonView />;
 }

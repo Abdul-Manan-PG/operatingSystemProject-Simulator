@@ -281,6 +281,18 @@ int pool_load_scenario(MemoryPool *p, const char *scenario_id) {
         { 5, 400, 600, BLOCK_FREE, 0 }
     };
 
+    /* L4 / S-03: four 150 KB holes (600 KB total free, 75% external fragmentation). */
+    static const BlockSpec l4_specs[] = {
+        { 1,   0, 100, BLOCK_USED, 1 },
+        { 2, 100, 150, BLOCK_FREE, 0 },
+        { 3, 250, 100, BLOCK_USED, 2 },
+        { 4, 350, 150, BLOCK_FREE, 0 },
+        { 5, 500, 100, BLOCK_USED, 3 },
+        { 6, 600, 150, BLOCK_FREE, 0 },
+        { 7, 750, 100, BLOCK_USED, 4 },
+        { 8, 850, 150, BLOCK_FREE, 0 }
+    };
+
     const BlockSpec *specs = NULL;
     size_t count = 0;
     int total_size = 0;
@@ -324,6 +336,12 @@ int pool_load_scenario(MemoryPool *p, const char *scenario_id) {
         total_size = 1000;
         next_id    = 6;
         alloc_ok   = 2;
+    } else if (strcmp(scenario_id, "L4") == 0) {
+        specs      = l4_specs;
+        count      = sizeof(l4_specs) / sizeof(l4_specs[0]);
+        total_size = 1000;
+        next_id    = 9;
+        alloc_ok   = 4;
     } else {
         return -1;
     }

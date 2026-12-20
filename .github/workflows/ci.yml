@@ -37,6 +37,7 @@ jobs:
           valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1 ./tests/test_foundation
           valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1 ./tests/test_alloc
           valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1 ./tests/test_free
+          valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1 ./tests/test_process_stats
 
   frontend:
     name: Frontend (Lint & TypeScript Build)

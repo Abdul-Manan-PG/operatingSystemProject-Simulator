@@ -68,6 +68,7 @@ const handlers: Record<EventType, EventHandler> = {
     const size = asNumber(e.data.size);
     ctx.store().setRequestToken({ pid: e.pid, size });
     ctx.store().setMergeLabel(null);
+    ctx.store().setFailedRequest(null);
     ctx.store().setBanner(null);
     ctx.store().setCaption(`Process P${e.pid} requests ${size} KB.`);
     await ctx.wait(1);
@@ -168,14 +169,22 @@ const handlers: Record<EventType, EventHandler> = {
   },
   ALLOC_FAILED: async (e, ctx) => {
     const reason = asString(e.data.reason);
+    const size = asNumber(e.data.size);
     const totalFree = asNumber(e.data.totalFree);
     const largest = asNumber(e.data.largest);
+    ctx.store().setFailedRequest({
+      pid: e.pid,
+      size,
+      reason,
+      totalFree,
+      largest,
+    });
     ctx
       .store()
       .setBanner(
         reason === "FRAGMENTED"
-          ? `Fragmented: total free ${totalFree} KB >= ${asNumber(e.data.size)} KB, but largest hole is ${largest} KB.`
-          : `Insufficient memory for ${asNumber(e.data.size)} KB.`,
+          ? `Fragmented, not out of memory: total free ${totalFree} KB >= ${size} KB, but largest hole is ${largest} KB.`
+          : `Insufficient memory for ${size} KB.`,
       );
     ctx.store().setRequestToken(null);
     ctx

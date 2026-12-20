@@ -698,3 +698,216 @@
   color: #bbf7d0;
   font-size: 0.85rem;
 }
+
+/* Phase 3: Fragmentation gauge, failed-request shake, L4 bracket, ProcessPanel */
+.stats-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.stats-title-row h2 {
+  margin: 0;
+}
+
+.invariant-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.18rem 0.45rem;
+  border-radius: 999px;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+}
+
+.inv-ok {
+  background: rgba(34, 197, 94, 0.15);
+  border: 1px solid var(--ok);
+  color: #86efac;
+}
+
+.inv-bad {
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid var(--danger);
+  color: #fca5a5;
+}
+
+.frag-gauge-card {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.55rem 0.5rem 0.6rem;
+  margin-bottom: 0.7rem;
+  text-align: center;
+}
+
+.frag-gauge-svg {
+  width: 100%;
+  max-width: 190px;
+  display: block;
+  margin: 0 auto;
+}
+
+.frag-gauge-value {
+  font-size: 18px;
+  font-weight: 700;
+  fill: var(--text);
+}
+
+.frag-gauge-severity {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.frag-formula {
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-top: 0.2rem;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+}
+
+.failed-request-pill {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-bottom: 0.5rem;
+  padding: 0.38rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--danger);
+  background: rgba(239, 68, 68, 0.2);
+  color: #fecaca;
+  font-size: 0.82rem;
+}
+
+.bracket-card {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.bracket-card h3 {
+  margin: 0;
+}
+
+.bracket-row {
+  display: grid;
+  grid-template-columns: 155px 1fr 68px;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.8rem;
+}
+
+.bracket-label {
+  color: var(--muted);
+}
+
+.bracket-track {
+  height: 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.bracket-bar {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.bracket-total {
+  background: var(--accent);
+}
+
+.bracket-req {
+  background: var(--danger);
+}
+
+.bracket-largest {
+  background: var(--warn);
+}
+
+.process-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.process-panel h3 {
+  margin: 0;
+}
+
+.process-table-wrap {
+  overflow-x: auto;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.process-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.process-table th,
+.process-table td {
+  padding: 0.5rem 0.65rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.process-table tr:last-child td {
+  border-bottom: none;
+}
+
+.process-table th {
+  color: var(--muted);
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.proc-empty {
+  color: var(--muted);
+  text-align: center;
+  padding: 0.85rem;
+}
+
+.proc-state {
+  display: inline-block;
+  padding: 0.15rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.proc-running {
+  background: rgba(34, 197, 94, 0.16);
+  border: 1px solid var(--ok);
+  color: #86efac;
+}
+
+.proc-waiting {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid var(--warn);
+  color: #fde68a;
+}
+
+.proc-terminated {
+  background: rgba(148, 163, 184, 0.16);
+  border: 1px solid var(--muted);
+  color: #cbd5e1;
+}
+
+.small-btn {
+  padding: 0.25rem 0.55rem;
+  font-size: 0.75rem;
+}

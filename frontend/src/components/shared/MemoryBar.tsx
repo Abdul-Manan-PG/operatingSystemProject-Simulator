@@ -1,6 +1,11 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useSimulatorStore } from "../../store/useSimulatorStore";
-import type { BlockFx, RequestToken, VBlock } from "../../types/simulator";
+import type {
+  BlockFx,
+  FailedRequestInfo,
+  RequestToken,
+  VBlock,
+} from "../../types/simulator";
 
 const FX_LABELS: Record<BlockFx, string> = {
   "scan-ok": "fits",
@@ -18,6 +23,7 @@ interface MemoryBarProps {
   banner?: string | null;
   requestToken?: RequestToken | null;
   mergeLabel?: string | null;
+  failedRequest?: FailedRequestInfo | null;
   selectedPid?: number | null;
   onSelectBlock?: (block: VBlock) => void;
   compact?: boolean;
@@ -29,6 +35,7 @@ export function MemoryBar(props: MemoryBarProps) {
   const storeBanner = useSimulatorStore((s) => s.visual.banner);
   const storeToken = useSimulatorStore((s) => s.requestToken);
   const storeMergeLabel = useSimulatorStore((s) => s.mergeLabel);
+  const storeFailed = useSimulatorStore((s) => s.failedRequest);
   const reduceMotion = useSimulatorStore((s) => s.reduceMotion);
 
   const total = props.total ?? storeTotal;
@@ -38,6 +45,8 @@ export function MemoryBar(props: MemoryBarProps) {
     props.requestToken !== undefined ? props.requestToken : storeToken;
   const mergeLabel =
     props.mergeLabel !== undefined ? props.mergeLabel : storeMergeLabel;
+  const failedRequest =
+    props.failedRequest !== undefined ? props.failedRequest : storeFailed;
   const title = props.title ?? `Memory Map (${total} KB)`;
   const safeTotal = total > 0 ? total : 1;
 
@@ -83,6 +92,30 @@ export function MemoryBar(props: MemoryBarProps) {
             role="status"
           >
             Coalescing: <strong>{mergeLabel}</strong>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {failedRequest && (
+          <motion.div
+            key={`fail-${failedRequest.pid}-${failedRequest.size}-${failedRequest.reason}`}
+            className="failed-request-pill"
+            initial={reduceMotion ? false : { opacity: 0, y: -6 }}
+            animate={
+              reduceMotion
+                ? { opacity: 1 }
+                : { opacity: 1, y: 0, x: [0, -10, 10, -8, 8, -4, 4, 0] }
+            }
+            exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
+            transition={{ duration: reduceMotion ? 0 : 0.5 }}
+            role="alert"
+          >
+            Bounced Back: <strong>P{failedRequest.pid}</strong> ·{" "}
+            <strong>{failedRequest.size} KB</strong> —{" "}
+            {failedRequest.reason === "FRAGMENTED"
+              ? `FRAGMENTED (free ${failedRequest.totalFree} KB, largest ${failedRequest.largest} KB)`
+              : "INSUFFICIENT MEMORY"}
           </motion.div>
         )}
       </AnimatePresence>
