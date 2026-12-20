@@ -242,7 +242,8 @@ void pool_set_policy(MemoryPool *p, Policy pol);
 void pool_set_unsafe(MemoryPool *p, int enabled);
 /* Attaches optional EventBus pointer to pool under p->lock (NULL-safe). */
 void pool_set_event_bus(MemoryPool *p, EventBus *bus);
-/* Resets pool to a predefined lesson preset ("L1" or "L2") under p->lock.
+/* Resets pool to a predefined lesson preset ("L1", "L2", "L3", "L3-none",
+ * "L3-left", "L3-right", "L3-both") under p->lock.
  * Preserves policy, unsafe_mode, and events pointer. Returns 0 on ok, -1 otherwise. */
 int  pool_load_scenario(MemoryPool *p, const char *scenario_id);
 const char *policy_to_string(Policy pol);
@@ -254,6 +255,9 @@ int pool_alloc(MemoryPool *p, int pid, int size, AllocFailReason *reason_out);
 const char *alloc_fail_reason_to_string(AllocFailReason reason);
 
 /* free.c — deallocation, coalescing, compaction (F2, F4) */
+/* Frees all blocks owned by `pid` and coalesces adjacent free blocks.
+ * Returns number of blocks freed (>0), 0 if PID not found/double free, -1 on invalid pid. */
+int  pool_free_ex(MemoryPool *p, int pid);
 /* Frees all blocks owned by `pid` and coalesces adjacent free blocks. */
 void pool_free(MemoryPool *p, int pid);
 /* Compacts used blocks to address 0 and merges remaining free space. Holds p->lock (R-C15). */

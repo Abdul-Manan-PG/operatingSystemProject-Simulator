@@ -7,7 +7,7 @@ CORE_SRC = ../src/memory.c ../src/alloc.c ../src/free.c ../src/queue.c \
            ../src/threads.c ../src/process.c ../src/stats.c ../src/events.c
 
 CJSON_OBJ = cJSON.o
-TEST_BINS = test_foundation test_alloc
+TEST_BINS = test_foundation test_alloc test_free
 
 all: $(TEST_BINS)
 
@@ -20,9 +20,13 @@ test_foundation: test_foundation.c $(CORE_SRC) $(CJSON_OBJ) ../include/memsim.h
 test_alloc: test_alloc.c $(CORE_SRC) $(CJSON_OBJ) ../include/memsim.h
 	$(CC) $(CFLAGS) test_alloc.c $(CORE_SRC) $(CJSON_OBJ) -o test_alloc $(LDFLAGS)
 
+test_free: test_free.c $(CORE_SRC) $(CJSON_OBJ) ../include/memsim.h
+	$(CC) $(CFLAGS) test_free.c $(CORE_SRC) $(CJSON_OBJ) -o test_free $(LDFLAGS)
+
 run: $(TEST_BINS)
 	./test_foundation
 	./test_alloc
+	./test_free
 
 clean:
 	rm -f $(TEST_BINS) $(CJSON_OBJ) *.o

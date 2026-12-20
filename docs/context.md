@@ -126,6 +126,7 @@ void    pool_init(MemoryPool *p, int size, Policy pol);
 void    pool_set_event_bus(MemoryPool *p, EventBus *bus);
 int     pool_load_scenario(MemoryPool *p, const char *scenario_id);
 int     pool_alloc(MemoryPool *p, int pid, int size, AllocFailReason *reason_out);   // start address, or -1 (reason via out param)
+int     pool_free_ex(MemoryPool *p, int pid);           // frees & coalesces; returns blocks freed (0=missing, -1=invalid)
 void    pool_free(MemoryPool *p, int pid);              // frees and coalesces
 void    pool_compact(MemoryPool *p);
 void    pool_snapshot(MemoryPool *p, Snapshot *out);    // copy taken under lock
