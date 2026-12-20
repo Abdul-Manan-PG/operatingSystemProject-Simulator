@@ -173,18 +173,10 @@ static Block *find_candidate_locked(MemoryPool *p,
     return chosen;
 }
 
-int pool_alloc(MemoryPool *p, int pid, int size, AllocFailReason *reason_out) {
-    if (reason_out != NULL) {
-        *reason_out = ALLOC_FAIL_INVALID;
-    }
-    if (p == NULL || pid <= 0 || size <= 0) {
-        return -1;
-    }
-
-    if (pthread_mutex_lock(&p->lock) != 0) {
-        return -1;
-    }
-
+static int pool_alloc_attempt_locked(MemoryPool *p,
+                                     int pid,
+                                     int size,
+                                     AllocFailReason *reason_out) {
     if (size > p->total_size) {
         PoolStats st;
         stats_compute(p, &st);
@@ -192,10 +184,7 @@ int pool_alloc(MemoryPool *p, int pid, int size, AllocFailReason *reason_out) {
         emit_alloc_failed(p->events, pid, size, ALLOC_FAIL_INSUFFICIENT,
                           st.free, st.largest_free);
         emit_stats_locked(p);
-        if (reason_out != NULL) {
-            *reason_out = ALLOC_FAIL_INSUFFICIENT;
-        }
-        (void)pthread_mutex_unlock(&p->lock);
+        *reason_out = ALLOC_FAIL_INSUFFICIENT;
         return -1;
     }
 
@@ -210,10 +199,7 @@ int pool_alloc(MemoryPool *p, int pid, int size, AllocFailReason *reason_out) {
         p->alloc_fail++;
         emit_alloc_failed(p->events, pid, size, reason, total_free, largest_free);
         emit_stats_locked(p);
-        if (reason_out != NULL) {
-            *reason_out = reason;
-        }
-        (void)pthread_mutex_unlock(&p->lock);
+        *reason_out = reason;
         return -1;
     }
 
@@ -235,7 +221,7 @@ int pool_alloc(MemoryPool *p, int pid, int size, AllocFailReason *reason_out) {
         /* Split: chosen becomes USED part; rem holds leftover FREE hole. */
         Block *rem = (Block *)malloc(sizeof(Block));
         if (rem == NULL) {
-            (void)pthread_mutex_unlock(&p->lock);
+            *reason_out = ALLOC_FAIL_INVALID;
             return -1;
         }
 
@@ -266,9 +252,35 @@ int pool_alloc(MemoryPool *p, int pid, int size, AllocFailReason *reason_out) {
     }
 
     emit_stats_locked(p);
+    *reason_out = ALLOC_OK;
+    return alloc_start;
+}
+
+int pool_alloc(MemoryPool *p, int pid, int size, AllocFailReason *reason_out) {
     if (reason_out != NULL) {
-        *reason_out = ALLOC_OK;
+        *reason_out = ALLOC_FAIL_INVALID;
+    }
+    if (p == NULL || pid <= 0 || size <= 0) {
+        return -1;
+    }
+
+    if (pthread_mutex_lock(&p->lock) != 0) {
+        return -1;
+    }
+
+    AllocFailReason reason = ALLOC_FAIL_INVALID;
+    int start = pool_alloc_attempt_locked(p, pid, size, &reason);
+
+    /* S-06: auto-compaction retries exactly once after a FRAGMENTED failure. */
+    if (start < 0 && reason == ALLOC_FAIL_FRAGMENTED && p->auto_compact != 0) {
+        if (pool_compact_locked(p) >= 0) {
+            start = pool_alloc_attempt_locked(p, pid, size, &reason);
+        }
+    }
+
+    if (reason_out != NULL) {
+        *reason_out = reason;
     }
     (void)pthread_mutex_unlock(&p->lock);
-    return alloc_start;
+    return start;
 }

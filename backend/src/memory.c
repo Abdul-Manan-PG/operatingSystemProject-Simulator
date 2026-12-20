@@ -73,9 +73,10 @@ void pool_snapshot(SimContext *ctx, Snapshot *out) {
 
     /* Copy pool metadata under pool->lock, then release immediately (R-C17). */
     if (pthread_mutex_lock(&ctx->pool.lock) == 0) {
-        out->total  = ctx->pool.total_size;
-        out->policy = ctx->pool.policy;
-        out->unsafe = ctx->pool.unsafe_mode;
+        out->total        = ctx->pool.total_size;
+        out->policy       = ctx->pool.policy;
+        out->unsafe       = ctx->pool.unsafe_mode;
+        out->auto_compact = ctx->pool.auto_compact;
 
         int count = 0;
         for (const Block *cur = ctx->pool.head;
@@ -176,6 +177,16 @@ void pool_set_unsafe(MemoryPool *p, int enabled) {
     }
     if (pthread_mutex_lock(&p->lock) == 0) {
         p->unsafe_mode = enabled ? 1 : 0;
+        (void)pthread_mutex_unlock(&p->lock);
+    }
+}
+
+void pool_set_auto_compact(MemoryPool *p, int enabled) {
+    if (p == NULL) {
+        return;
+    }
+    if (pthread_mutex_lock(&p->lock) == 0) {
+        p->auto_compact = enabled ? 1 : 0;
         (void)pthread_mutex_unlock(&p->lock);
     }
 }
@@ -293,11 +304,22 @@ int pool_load_scenario(MemoryPool *p, const char *scenario_id) {
         { 8, 850, 150, BLOCK_FREE, 0 }
     };
 
+    /* L5 / S-05: 600 KB pool (33.3% external fragmentation, 2 blocks move). */
+    static const BlockSpec l5_specs[] = {
+        { 1,   0, 100, BLOCK_USED, 1 },
+        { 2, 100,  50, BLOCK_FREE, 0 },
+        { 3, 150,  80, BLOCK_USED, 2 },
+        { 4, 230,  70, BLOCK_FREE, 0 },
+        { 5, 300,  60, BLOCK_USED, 3 },
+        { 6, 360, 240, BLOCK_FREE, 0 }
+    };
+
     const BlockSpec *specs = NULL;
     size_t count = 0;
     int total_size = 0;
     int next_id = 0;
     int alloc_ok = 0;
+    int auto_compact = 0;
 
     if (strcmp(scenario_id, "L1") == 0) {
         specs      = l1_specs;
@@ -342,6 +364,20 @@ int pool_load_scenario(MemoryPool *p, const char *scenario_id) {
         total_size = 1000;
         next_id    = 9;
         alloc_ok   = 4;
+    } else if (strcmp(scenario_id, "L5") == 0) {
+        specs        = l5_specs;
+        count        = sizeof(l5_specs) / sizeof(l5_specs[0]);
+        total_size   = 600;
+        next_id      = 7;
+        alloc_ok     = 3;
+        auto_compact = 0;
+    } else if (strcmp(scenario_id, "L5-s06") == 0) {
+        specs        = l4_specs;
+        count        = sizeof(l4_specs) / sizeof(l4_specs[0]);
+        total_size   = 1000;
+        next_id      = 9;
+        alloc_ok     = 4;
+        auto_compact = 1;
     } else {
         return -1;
     }
@@ -363,6 +399,7 @@ int pool_load_scenario(MemoryPool *p, const char *scenario_id) {
     p->alloc_ok      = alloc_ok;
     p->alloc_fail    = 0;
     p->compactions   = 0;
+    p->auto_compact  = auto_compact;
     /* Preserve p->policy, p->events, and p->unsafe_mode. */
 
     (void)pthread_mutex_unlock(&p->lock);

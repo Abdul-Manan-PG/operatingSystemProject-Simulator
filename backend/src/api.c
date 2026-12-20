@@ -128,6 +128,7 @@ static cJSON *build_snapshot_json(const Snapshot *snap) {
 
     cJSON_AddStringToObject(root, "mode", mode_to_string(snap->mode));
     cJSON_AddBoolToObject(root, "unsafe", snap->unsafe != 0);
+    cJSON_AddBoolToObject(root, "autoCompact", snap->auto_compact != 0);
     cJSON_AddNumberToObject(root, "seq", (double)snap->seq);
 
     return root;
@@ -310,6 +311,8 @@ static void handle_post_process(struct mg_connection *c,
 
     if (start >= 0) {
         (void)proc_set_running(&ctx->processes, pid, start);
+        /* Refresh addresses in case auto-compaction relocated other blocks (S-06). */
+        proc_table_refresh_addresses(&ctx->processes, &ctx->pool);
     } else {
         (void)proc_remove(&ctx->processes, pid);
     }
@@ -378,6 +381,49 @@ static void handle_delete_process(struct mg_connection *c,
     cJSON_Delete(resp);
 }
 
+static void handle_post_compact(struct mg_connection *c,
+                                const struct mg_http_message *hm,
+                                SimContext *ctx) {
+    if (hm->body.len > 0) {
+        cJSON *body = parse_body_json(c, hm);
+        if (body == NULL) {
+            return;
+        }
+        const cJSON *auto_item = cJSON_GetObjectItemCaseSensitive(body, "autoCompact");
+        if (auto_item != NULL) {
+            if (!cJSON_IsBool(auto_item)) {
+                cJSON_Delete(body);
+                send_error(c, 400, "BAD_REQUEST",
+                           "Field 'autoCompact' must be a boolean");
+                return;
+            }
+            int enabled = cJSON_IsTrue(auto_item) ? 1 : 0;
+            cJSON_Delete(body);
+            pool_set_auto_compact(&ctx->pool, enabled);
+
+            cJSON *resp = cJSON_CreateObject();
+            cJSON_AddBoolToObject(resp, "autoCompact", enabled != 0);
+            send_json_obj(c, 200, resp);
+            cJSON_Delete(resp);
+            return;
+        }
+        cJSON_Delete(body);
+    }
+
+    int moved = pool_compact_ex(&ctx->pool);
+    if (moved < 0) {
+        send_error(c, 500, "INTERNAL", "Compaction failed");
+        return;
+    }
+    proc_table_refresh_addresses(&ctx->processes, &ctx->pool);
+
+    cJSON *resp = cJSON_CreateObject();
+    cJSON_AddBoolToObject(resp, "compacted", 1);
+    cJSON_AddNumberToObject(resp, "blocksMoved", moved);
+    send_json_obj(c, 200, resp);
+    cJSON_Delete(resp);
+}
+
 static void handle_post_scenario(struct mg_connection *c,
                                  const struct mg_http_message *hm,
                                  SimContext *ctx) {
@@ -396,7 +442,8 @@ static void handle_post_scenario(struct mg_connection *c,
     if (strcmp(id, "L1") == 0 || strcmp(id, "L2") == 0 ||
         strcmp(id, "L3") == 0 || strcmp(id, "L3-none") == 0 ||
         strcmp(id, "L3-left") == 0 || strcmp(id, "L3-right") == 0 ||
-        strcmp(id, "L3-both") == 0 || strcmp(id, "L4") == 0) {
+        strcmp(id, "L3-both") == 0 || strcmp(id, "L4") == 0 ||
+        strcmp(id, "L5") == 0 || strcmp(id, "L5-s06") == 0) {
         if (pool_load_scenario(&ctx->pool, id) != 0) {
             send_error(c, 500, "INTERNAL", "Failed to load scenario preset");
             return;
@@ -407,8 +454,7 @@ static void handle_post_scenario(struct mg_connection *c,
         return;
     }
 
-    if (strcmp(id, "L5") == 0 || strcmp(id, "L6") == 0 ||
-        strcmp(id, "L7") == 0 || strcmp(id, "L8") == 0) {
+    if (strcmp(id, "L6") == 0 || strcmp(id, "L7") == 0 || strcmp(id, "L8") == 0) {
         send_error(c, 501, "NOT_IMPLEMENTED",
                    "Scenario preset is scheduled for a later phase");
         return;
@@ -592,14 +638,17 @@ static void http_handler(struct mg_connection *c,
         handle_delete_process(c, hm, ctx);
         return;
     }
+    if (is_method(hm, "POST") && mg_match(hm->uri, mg_str("/api/compact"), NULL)) {
+        handle_post_compact(c, hm, ctx);
+        return;
+    }
     if (is_method(hm, "POST") && mg_match(hm->uri, mg_str("/api/scenario/*"), NULL)) {
         handle_post_scenario(c, hm, ctx);
         return;
     }
 
-    /* Phase 4–7 endpoints declared in docs/context.md §6 */
-    if ((is_method(hm, "POST") && mg_match(hm->uri, mg_str("/api/compact"), NULL)) ||
-        (is_method(hm, "POST") && mg_match(hm->uri, mg_str("/api/compare"), NULL))) {
+    /* Phase 7 endpoint declared in docs/context.md §6 */
+    if (is_method(hm, "POST") && mg_match(hm->uri, mg_str("/api/compare"), NULL)) {
         send_error(c, 501, "NOT_IMPLEMENTED",
                    "Endpoint is scheduled for a later phase");
         return;
@@ -743,17 +792,19 @@ int api_run_cli(SimContext *ctx) {
         printf("  2. Allocate process\n");
         printf("  3. List processes\n");
         printf("  4. Free / terminate process\n");
-        printf("  5. Switch policy\n");
-        printf("  6. Load scenario (L1 / L2 / L3 / L4)\n");
-        printf("  7. Reset pool\n");
-        printf("  8. Quit\n");
+        printf("  5. Compact memory\n");
+        printf("  6. Toggle auto-compaction\n");
+        printf("  7. Switch policy\n");
+        printf("  8. Load scenario (L1 / L2 / L3 / L4 / L5 / L5-s06)\n");
+        printf("  9. Reset pool\n");
+        printf(" 10. Quit\n");
 
         int choice = 0;
         if (!read_int_line("Select option: ", &choice)) {
             if (feof(stdin)) {
                 break;
             }
-            printf("Invalid input. Please enter a number (1-8).\n");
+            printf("Invalid input. Please enter a number (1-10).\n");
             continue;
         }
 
@@ -783,6 +834,7 @@ int api_run_cli(SimContext *ctx) {
             int start = pool_alloc(&ctx->pool, pid, size, &reason);
             if (start >= 0) {
                 (void)proc_set_running(&ctx->processes, pid, start);
+                proc_table_refresh_addresses(&ctx->processes, &ctx->pool);
                 printf("Allocated P%d (%d KB) at address %d-%d.\n",
                        pid, size, start, start + size - 1);
             } else {
@@ -813,6 +865,20 @@ int api_run_cli(SimContext *ctx) {
                 printf("No such process P%d.\n", pid);
             }
         } else if (choice == 5) {
+            int moved = pool_compact_ex(&ctx->pool);
+            proc_table_refresh_addresses(&ctx->processes, &ctx->pool);
+            printf("Compaction complete: %d block(s) relocated.\n", moved);
+            print_cli_snapshot(ctx);
+        } else if (choice == 6) {
+            int enabled = 0;
+            if (!read_int_line("Auto-compact (0=off, 1=on): ", &enabled) ||
+                (enabled != 0 && enabled != 1)) {
+                printf("Invalid choice.\n");
+                continue;
+            }
+            pool_set_auto_compact(&ctx->pool, enabled);
+            printf("Auto-compaction %s.\n", enabled ? "enabled" : "disabled");
+        } else if (choice == 7) {
             int pchoice = 0;
             if (!read_int_line("Policy (1=First Fit, 2=Best Fit, 3=Worst Fit): ", &pchoice) ||
                 pchoice < 1 || pchoice > 3) {
@@ -822,16 +888,18 @@ int api_run_cli(SimContext *ctx) {
             Policy pol = (pchoice == 1) ? FIRST_FIT : (pchoice == 2 ? BEST_FIT : WORST_FIT);
             pool_set_policy(&ctx->pool, pol);
             printf("Policy switched to %s.\n", policy_to_string(pol));
-        } else if (choice == 6) {
+        } else if (choice == 8) {
             int schoice = 0;
-            if (!read_int_line("Scenario (1=L1 empty, 2=L2 S-02, 3=L3 S-04, 4=L4 S-03): ", &schoice) ||
-                (schoice < 1 || schoice > 4)) {
+            if (!read_int_line("Scenario (1=L1, 2=L2, 3=L3, 4=L4, 5=L5, 6=L5-s06): ", &schoice) ||
+                (schoice < 1 || schoice > 6)) {
                 printf("Invalid scenario choice.\n");
                 continue;
             }
             const char *sid = (schoice == 1) ? "L1"
                             : (schoice == 2) ? "L2"
-                            : (schoice == 3) ? "L3" : "L4";
+                            : (schoice == 3) ? "L3"
+                            : (schoice == 4) ? "L4"
+                            : (schoice == 5) ? "L5" : "L5-s06";
             if (pool_load_scenario(&ctx->pool, sid) == 0) {
                 proc_table_sync_from_pool(&ctx->processes, &ctx->pool);
                 printf("Loaded scenario %s.\n", sid);
@@ -839,7 +907,7 @@ int api_run_cli(SimContext *ctx) {
             } else {
                 printf("Failed to load scenario %s.\n", sid);
             }
-        } else if (choice == 7) {
+        } else if (choice == 9) {
             int new_size = 0;
             if (!read_int_line("Enter pool size in KB (e.g. 1000): ", &new_size) ||
                 new_size <= 0 || new_size > 1000000) {
@@ -856,7 +924,7 @@ int api_run_cli(SimContext *ctx) {
             pool_set_event_bus(&ctx->pool, bus);
             proc_table_sync_from_pool(&ctx->processes, &ctx->pool);
             printf("Pool reset to %d KB (%s).\n", new_size, policy_to_string(pol));
-        } else if (choice == 8) {
+        } else if (choice == 10) {
             printf("Exiting CLI.\n");
             break;
         } else {
