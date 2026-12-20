@@ -65,7 +65,10 @@ const summarizeEvent = (e: SimEvent): string => {
 
 const handlers: Record<EventType, EventHandler> = {
   REQUEST_CREATED: async (e, ctx) => {
-    ctx.store().setCaption(`Process P${e.pid} requests ${asNumber(e.data.size)} KB.`);
+    const size = asNumber(e.data.size);
+    ctx.store().setRequestToken({ pid: e.pid, size });
+    ctx.store().setBanner(null);
+    ctx.store().setCaption(`Process P${e.pid} requests ${size} KB.`);
     await ctx.wait(1);
   },
   QUEUE_PUT: async (e, ctx) => {
@@ -151,10 +154,13 @@ const handlers: Record<EventType, EventHandler> = {
     const usedSize = asNumber(e.data.usedSize);
     const remSize = asNumber(e.data.remSize);
     ctx.store().splitBlock(blockId, usedId, remainderId, pid, usedSize, remSize);
+    ctx.store().setRequestToken(null);
     ctx
       .store()
       .setCaption(
-        `Split hole #${blockId} into P${pid} (${usedSize} KB) and ${remSize} KB remainder.`,
+        remSize > 0
+          ? `Split hole #${blockId} into P${pid} (${usedSize} KB) and ${remSize} KB remainder.`
+          : `Exact fit: hole #${blockId} assigned to P${pid} (${usedSize} KB).`,
       );
     await ctx.wait(1);
     ctx.store().clearBlockFx(usedId);
@@ -170,6 +176,7 @@ const handlers: Record<EventType, EventHandler> = {
           ? `Fragmented: total free ${totalFree} KB >= ${asNumber(e.data.size)} KB, but largest hole is ${largest} KB.`
           : `Insufficient memory for ${asNumber(e.data.size)} KB.`,
       );
+    ctx.store().setRequestToken(null);
     ctx
       .store()
       .setCaption(`Allocation failed for P${e.pid}: ${reason}.`);

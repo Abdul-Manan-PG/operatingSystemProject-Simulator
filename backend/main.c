@@ -111,6 +111,7 @@ int main(int argc, char **argv) {
         pool_destroy(&ctx.pool);
         return 1;
     }
+    pool_set_event_bus(&ctx.pool, &ctx.events);
 
     int rc = 0;
     if (threads_start_allocator(&ctx) != 0) {

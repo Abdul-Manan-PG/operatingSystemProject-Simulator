@@ -8,21 +8,18 @@ import { LESSON_MAP } from "../data/lessons";
 import { useSimulator } from "../hooks/useSimulator";
 import { useSimulatorStore } from "../store/useSimulatorStore";
 import type { LessonId } from "../types/simulator";
+import { L1Lesson } from "./L1Lesson";
+import { L2Lesson } from "./L2Lesson";
 
 const isLesson = (view: string): view is LessonId => view in LESSON_MAP;
 
-export function LessonView() {
+function PlaceholderLessonView() {
   const activeView = useSimulatorStore((s) => s.activeView);
   const queue = useSimulatorStore((s) => s.visual.queue);
   const threads = useSimulatorStore((s) => s.visual.threads);
 
-  const {
-    stepOnce,
-    resetLesson,
-    changePolicy,
-    changeMode,
-    changeSpeed,
-  } = useSimulator();
+  const { stepOnce, resetLesson, changePolicy, changeMode, changeSpeed } =
+    useSimulator();
 
   const lesson = isLesson(activeView) ? LESSON_MAP[activeView] : null;
   const threadEntries = Object.entries(threads);
@@ -31,7 +28,9 @@ export function LessonView() {
     <div className="main-visual-stack">
       <MemoryBar />
 
-      {(activeView === "L6" || activeView === "L7" || threadEntries.length > 0) && (
+      {(activeView === "L6" ||
+        activeView === "L7" ||
+        threadEntries.length > 0) && (
         <div className="sync-preview">
           <div className="sync-card">
             <h3>Bounded Queue (cap {queue.cap})</h3>
@@ -43,7 +42,9 @@ export function LessonView() {
                     queue.items[idx] !== undefined ? "filled" : ""
                   }`}
                 >
-                  {queue.items[idx] !== undefined ? `P${queue.items[idx]}` : "empty"}
+                  {queue.items[idx] !== undefined
+                    ? `P${queue.items[idx]}`
+                    : "empty"}
                 </div>
               ))}
             </div>
@@ -103,7 +104,7 @@ export function LessonView() {
       playbackControls={
         <PlaybackControls
           onStep={() => void stepOnce()}
-          onReset={() => resetLesson(activeView)}
+          onReset={() => void resetLesson(activeView)}
           onChangePolicy={(p) => void changePolicy(p)}
           onChangeMode={(m) => void changeMode(m)}
           onChangeSpeed={(ms) => void changeSpeed(ms)}
@@ -111,4 +112,12 @@ export function LessonView() {
       }
     />
   );
+}
+
+export function LessonView() {
+  const activeView = useSimulatorStore((s) => s.activeView);
+
+  if (activeView === "L1") return <L1Lesson />;
+  if (activeView === "L2") return <L2Lesson />;
+  return <PlaceholderLessonView />;
 }

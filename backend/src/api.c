@@ -146,6 +146,37 @@ static void handle_get_snapshot(struct mg_connection *c, SimContext *ctx) {
     cJSON_Delete(json);
 }
 
+static void emit_snapshot_stats_event(SimContext *ctx) {
+    Snapshot snap;
+    pool_snapshot(ctx, &snap);
+
+    cJSON *obj = cJSON_CreateObject();
+    if (obj == NULL) {
+        return;
+    }
+    cJSON_AddNumberToObject(obj, "used", snap.stats.used);
+    cJSON_AddNumberToObject(obj, "free", snap.stats.free);
+    cJSON_AddNumberToObject(obj, "freeBlocks", snap.stats.free_blocks);
+    cJSON_AddNumberToObject(obj, "largestFree", snap.stats.largest_free);
+    cJSON_AddNumberToObject(obj, "extFrag", snap.stats.ext_frag);
+    cJSON_AddNumberToObject(obj, "allocOk", snap.stats.alloc_ok);
+    cJSON_AddNumberToObject(obj, "allocFail", snap.stats.alloc_fail);
+    cJSON_AddNumberToObject(obj, "compactions", snap.stats.compactions);
+
+    char *text = cJSON_PrintUnformatted(obj);
+    cJSON_Delete(obj);
+    if (text != NULL) {
+        emit_event(&ctx->events, EV_STATS_UPDATED, 0, text);
+        cJSON_free(text);
+    }
+}
+
+static bool is_valid_int_json(const cJSON *item) {
+    return item != NULL &&
+           cJSON_IsNumber(item) &&
+           item->valuedouble == (double)item->valueint;
+}
+
 static void handle_post_init(struct mg_connection *c,
                              const struct mg_http_message *hm,
                              SimContext *ctx) {
@@ -159,7 +190,7 @@ static void handle_post_init(struct mg_connection *c,
 
     int size = 1000;
     if (size_item != NULL) {
-        if (!cJSON_IsNumber(size_item) || size_item->valueint <= 0 ||
+        if (!is_valid_int_json(size_item) || size_item->valueint <= 0 ||
             size_item->valueint > 1000000) {
             cJSON_Delete(body);
             send_error(c, 400, "BAD_REQUEST",
@@ -181,16 +212,122 @@ static void handle_post_init(struct mg_connection *c,
     }
     cJSON_Delete(body);
 
-    /* Phase 0: reset pool safely (single consumer thread starts in Phase 5). */
+    /* Phase 1: reset pool safely while preserving the attached EventBus. */
+    EventBus *bus = ctx->pool.events;
     pool_destroy(&ctx->pool);
     if (pool_init(&ctx->pool, size, pol) != 0) {
         send_error(c, 500, "INTERNAL", "Failed to reinitialize memory pool");
         return;
     }
+    pool_set_event_bus(&ctx->pool, bus);
 
-    emit_event(&ctx->events, EV_STATS_UPDATED, 0,
-               "{\"used\":0,\"freeBlocks\":1}");
+    emit_snapshot_stats_event(ctx);
     handle_get_snapshot(c, ctx);
+}
+
+static void handle_post_process(struct mg_connection *c,
+                                const struct mg_http_message *hm,
+                                SimContext *ctx) {
+    cJSON *body = parse_body_json(c, hm);
+    if (body == NULL) {
+        return;
+    }
+
+    const cJSON *pid_item  = cJSON_GetObjectItemCaseSensitive(body, "pid");
+    const cJSON *size_item = cJSON_GetObjectItemCaseSensitive(body, "size");
+
+    if (!is_valid_int_json(pid_item) || pid_item->valueint <= 0) {
+        cJSON_Delete(body);
+        send_error(c, 400, "BAD_REQUEST",
+                   "Field 'pid' must be a positive integer");
+        return;
+    }
+    if (!is_valid_int_json(size_item) || size_item->valueint <= 0) {
+        cJSON_Delete(body);
+        send_error(c, 400, "BAD_REQUEST",
+                   "Field 'size' must be a positive integer");
+        return;
+    }
+
+    int pid  = pid_item->valueint;
+    int size = size_item->valueint;
+    cJSON_Delete(body);
+
+    cJSON *req_ev = cJSON_CreateObject();
+    if (req_ev != NULL) {
+        cJSON_AddNumberToObject(req_ev, "pid", pid);
+        cJSON_AddNumberToObject(req_ev, "size", size);
+        char *text = cJSON_PrintUnformatted(req_ev);
+        cJSON_Delete(req_ev);
+        if (text != NULL) {
+            emit_event(&ctx->events, EV_REQUEST_CREATED, pid, text);
+            cJSON_free(text);
+        }
+    }
+
+    int pool_total = 0;
+    if (pthread_mutex_lock(&ctx->pool.lock) == 0) {
+        pool_total = ctx->pool.total_size;
+        (void)pthread_mutex_unlock(&ctx->pool.lock);
+    }
+
+    AllocFailReason reason = ALLOC_OK;
+    int start = pool_alloc(&ctx->pool, pid, size, &reason);
+
+    if (size > pool_total) {
+        cJSON *err = cJSON_CreateObject();
+        cJSON_AddStringToObject(err, "error", "Requested size exceeds total memory");
+        cJSON_AddStringToObject(err, "code", "BAD_REQUEST");
+        cJSON_AddStringToObject(err, "reason", alloc_fail_reason_to_string(reason));
+        send_json_obj(c, 400, err);
+        cJSON_Delete(err);
+        return;
+    }
+
+    cJSON *resp = cJSON_CreateObject();
+    cJSON_AddBoolToObject(resp, "allocated", start >= 0 ? 1 : 0);
+    cJSON_AddNumberToObject(resp, "pid", pid);
+    cJSON_AddNumberToObject(resp, "size", size);
+    cJSON_AddNumberToObject(resp, "start", start);
+    cJSON_AddStringToObject(resp, "reason", alloc_fail_reason_to_string(reason));
+    send_json_obj(c, 200, resp);
+    cJSON_Delete(resp);
+}
+
+static void handle_post_scenario(struct mg_connection *c,
+                                 const struct mg_http_message *hm,
+                                 SimContext *ctx) {
+    struct mg_str caps[1];
+    memset(caps, 0, sizeof(caps));
+    if (!mg_match(hm->uri, mg_str("/api/scenario/*"), caps) ||
+        caps[0].len == 0 || caps[0].len >= 16) {
+        send_error(c, 404, "NOT_FOUND", "Unknown scenario ID");
+        return;
+    }
+
+    char id[16];
+    memcpy(id, caps[0].buf, caps[0].len);
+    id[caps[0].len] = '\0';
+
+    if (strcmp(id, "L1") == 0 || strcmp(id, "L2") == 0) {
+        if (pool_load_scenario(&ctx->pool, id) != 0) {
+            send_error(c, 500, "INTERNAL", "Failed to load scenario preset");
+            return;
+        }
+        emit_snapshot_stats_event(ctx);
+        handle_get_snapshot(c, ctx);
+        return;
+    }
+
+    if (strcmp(id, "L3") == 0 || strcmp(id, "L4") == 0 ||
+        strcmp(id, "L5") == 0 || strcmp(id, "L6") == 0 ||
+        strcmp(id, "L7") == 0 || strcmp(id, "L8") == 0) {
+        send_error(c, 501, "NOT_IMPLEMENTED",
+                   "Scenario preset is scheduled for a later phase");
+        return;
+    }
+
+    send_error(c, 404, "NOT_FOUND", "Unknown scenario ID");
 }
 
 static void handle_post_policy(struct mg_connection *c,
@@ -356,15 +493,22 @@ static void http_handler(struct mg_connection *c,
         return;
     }
 
-    /* Phase 1–7 endpoints declared in docs/context.md §6 */
-    if ((is_method(hm, "POST") && mg_match(hm->uri, mg_str("/api/process"), NULL)) ||
-        (is_method(hm, "DELETE") && mg_match(hm->uri, mg_str("/api/process/*"), NULL)) ||
+    if (is_method(hm, "POST") && mg_match(hm->uri, mg_str("/api/process"), NULL)) {
+        handle_post_process(c, hm, ctx);
+        return;
+    }
+    if (is_method(hm, "POST") && mg_match(hm->uri, mg_str("/api/scenario/*"), NULL)) {
+        handle_post_scenario(c, hm, ctx);
+        return;
+    }
+
+    /* Phase 2–7 endpoints declared in docs/context.md §6 */
+    if ((is_method(hm, "DELETE") && mg_match(hm->uri, mg_str("/api/process/*"), NULL)) ||
         (is_method(hm, "GET") && mg_match(hm->uri, mg_str("/api/processes"), NULL)) ||
         (is_method(hm, "POST") && mg_match(hm->uri, mg_str("/api/compact"), NULL)) ||
-        (is_method(hm, "POST") && mg_match(hm->uri, mg_str("/api/scenario/*"), NULL)) ||
         (is_method(hm, "POST") && mg_match(hm->uri, mg_str("/api/compare"), NULL))) {
         send_error(c, 501, "NOT_IMPLEMENTED",
-                   "Endpoint is scheduled for a later phase (Phase 0 skeleton)");
+                   "Endpoint is scheduled for a later phase");
         return;
     }
 
@@ -499,25 +643,72 @@ int api_run_cli(SimContext *ctx) {
         return -1;
     }
 
-    printf("Memory Allocation & Synchronization Simulator — CLI Fallback (Phase 0)\n");
+    printf("Memory Allocation & Synchronization Simulator — CLI Fallback (Phase 1)\n");
     while (ctx->stop_flag == NULL || !(*ctx->stop_flag)) {
         printf("\nMenu:\n");
         printf("  1. Show snapshot\n");
-        printf("  2. Reset pool\n");
-        printf("  3. Quit\n");
+        printf("  2. Allocate process\n");
+        printf("  3. Switch policy\n");
+        printf("  4. Load scenario (L1 / L2)\n");
+        printf("  5. Reset pool\n");
+        printf("  6. Quit\n");
 
         int choice = 0;
         if (!read_int_line("Select option: ", &choice)) {
             if (feof(stdin)) {
                 break;
             }
-            printf("Invalid input. Please enter a number (1-3).\n");
+            printf("Invalid input. Please enter a number (1-6).\n");
             continue;
         }
 
         if (choice == 1) {
             print_cli_snapshot(ctx);
         } else if (choice == 2) {
+            int pid = 0;
+            int size = 0;
+            if (!read_int_line("Enter PID (> 0): ", &pid) || pid <= 0) {
+                printf("Invalid PID.\n");
+                continue;
+            }
+            if (!read_int_line("Enter size in KB (> 0): ", &size) || size <= 0) {
+                printf("Invalid size.\n");
+                continue;
+            }
+            AllocFailReason reason = ALLOC_OK;
+            int start = pool_alloc(&ctx->pool, pid, size, &reason);
+            if (start >= 0) {
+                printf("Allocated P%d (%d KB) at address %d-%d.\n",
+                       pid, size, start, start + size - 1);
+            } else {
+                printf("Allocation failed for P%d (%d KB): %s.\n",
+                       pid, size, alloc_fail_reason_to_string(reason));
+            }
+        } else if (choice == 3) {
+            int pchoice = 0;
+            if (!read_int_line("Policy (1=First Fit, 2=Best Fit, 3=Worst Fit): ", &pchoice) ||
+                pchoice < 1 || pchoice > 3) {
+                printf("Invalid policy choice.\n");
+                continue;
+            }
+            Policy pol = (pchoice == 1) ? FIRST_FIT : (pchoice == 2 ? BEST_FIT : WORST_FIT);
+            pool_set_policy(&ctx->pool, pol);
+            printf("Policy switched to %s.\n", policy_to_string(pol));
+        } else if (choice == 4) {
+            int schoice = 0;
+            if (!read_int_line("Scenario (1=L1 1000KB empty, 2=L2 1930KB S-02): ", &schoice) ||
+                (schoice != 1 && schoice != 2)) {
+                printf("Invalid scenario choice.\n");
+                continue;
+            }
+            const char *sid = (schoice == 1) ? "L1" : "L2";
+            if (pool_load_scenario(&ctx->pool, sid) == 0) {
+                printf("Loaded scenario %s.\n", sid);
+                print_cli_snapshot(ctx);
+            } else {
+                printf("Failed to load scenario %s.\n", sid);
+            }
+        } else if (choice == 5) {
             int new_size = 0;
             if (!read_int_line("Enter pool size in KB (e.g. 1000): ", &new_size) ||
                 new_size <= 0 || new_size > 1000000) {
@@ -525,13 +716,15 @@ int api_run_cli(SimContext *ctx) {
                 continue;
             }
             Policy pol = ctx->pool.policy;
+            EventBus *bus = ctx->pool.events;
             pool_destroy(&ctx->pool);
             if (pool_init(&ctx->pool, new_size, pol) != 0) {
                 fprintf(stderr, "Error: failed to reset pool.\n");
                 return -1;
             }
+            pool_set_event_bus(&ctx->pool, bus);
             printf("Pool reset to %d KB (%s).\n", new_size, policy_to_string(pol));
-        } else if (choice == 3) {
+        } else if (choice == 6) {
             printf("Exiting CLI.\n");
             break;
         } else {

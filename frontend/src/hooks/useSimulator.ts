@@ -3,6 +3,7 @@ import { MOCK_LESSONS } from "../data/lessons";
 import { playEvent } from "../engine/EventPlayer";
 import { useSimulatorStore } from "../store/useSimulatorStore";
 import type {
+  AllocateResult,
   LessonId,
   PlaybackMode,
   Policy,
@@ -23,6 +24,14 @@ const isLessonId = (view: ViewId): view is LessonId =>
   view === "L7" ||
   view === "L8";
 
+export interface LivePolicyRun {
+  policy: Policy;
+  initial: Snapshot;
+  events: SimEvent[];
+  result: AllocateResult;
+  finalSnapshot: Snapshot;
+}
+
 export function useSimulator() {
   const activeView = useSimulatorStore((s) => s.activeView);
   const mode = useSimulatorStore((s) => s.mode);
@@ -32,6 +41,9 @@ export function useSimulator() {
   const runningRef = useRef(false);
   const generationRef = useRef(0);
   const wsRef = useRef<WebSocket | null>(null);
+  const wsQueueRef = useRef<SimEvent[]>([]);
+  const wsDrainingRef = useRef(false);
+  const captureSinkRef = useRef<SimEvent[] | null>(null);
 
   const sleepWithMode = useCallback(async (units = 1): Promise<void> => {
     const state = useSimulatorStore.getState();
@@ -44,13 +56,33 @@ export function useSimulator() {
     });
   }, []);
 
-  const resetLesson = useCallback((view: ViewId) => {
+  const drainWsQueue = useCallback(async () => {
+    if (wsDrainingRef.current) return;
+    wsDrainingRef.current = true;
+    try {
+      while (wsQueueRef.current.length > 0) {
+        const next = wsQueueRef.current.shift();
+        if (!next) continue;
+        await playEvent(next, {
+          wait: sleepWithMode,
+          store: () => useSimulatorStore.getState(),
+        });
+      }
+    } finally {
+      wsDrainingRef.current = false;
+    }
+  }, [sleepWithMode]);
+
+  const resetLesson = useCallback(async (view: ViewId) => {
     generationRef.current += 1;
     runningRef.current = false;
     mockIndexRef.current = 0;
+    wsQueueRef.current = [];
 
     const store = useSimulatorStore.getState();
     store.setIsPlaying(false);
+    store.setRequestToken(null);
+    store.setBanner(null);
 
     if (USE_MOCK && isLessonId(view)) {
       const mock = MOCK_LESSONS[view];
@@ -61,6 +93,23 @@ export function useSimulator() {
         mock.initial.queueCap ?? 5,
       );
       store.setConnectionStatus("mock");
+      return;
+    }
+
+    if (!USE_MOCK && (view === "L1" || view === "L2")) {
+      try {
+        const res = await fetch(`/api/scenario/${view}`, { method: "POST" });
+        if (res.ok) {
+          const snap = (await res.json()) as Snapshot;
+          useSimulatorStore.getState().applySnapshot(snap);
+          useSimulatorStore.getState().resetLog();
+          useSimulatorStore
+            .getState()
+            .setCaption(`Loaded scenario ${view} from live backend.`);
+        }
+      } catch {
+        useSimulatorStore.getState().setConnectionStatus("reconnecting");
+      }
     }
   }, []);
 
@@ -123,11 +172,123 @@ export function useSimulator() {
     }
   }, [sleepWithMode]);
 
-  // Load initial state on view change in mock mode
+  const allocateProcess = useCallback(
+    async (pid: number, size: number): Promise<AllocateResult> => {
+      if (USE_MOCK) {
+        return {
+          ok: false,
+          error:
+            "Interactive allocation runs against the live C backend. Use Play/Step in Mock Mode.",
+        };
+      }
+
+      try {
+        const res = await fetch("/api/process", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pid, size }),
+        });
+        const body = (await res.json()) as {
+          allocated?: boolean;
+          pid?: number;
+          size?: number;
+          start?: number;
+          reason?: string;
+          error?: string;
+        };
+        if (!res.ok) {
+          return {
+            ok: false,
+            reason: body.reason,
+            error: body.error ?? `Request failed (${res.status})`,
+          };
+        }
+        return {
+          ok: true,
+          allocated: body.allocated,
+          pid: body.pid,
+          size: body.size,
+          start: body.start,
+          reason: body.reason,
+        };
+      } catch {
+        return { ok: false, error: "Could not reach backend server." };
+      }
+    },
+    [],
+  );
+
+  const runL2LiveComparison = useCallback(
+    async (pid: number, size: number): Promise<LivePolicyRun[] | null> => {
+      if (USE_MOCK) return null;
+
+      const policies: Policy[] = ["FIRST_FIT", "BEST_FIT", "WORST_FIT"];
+      const runs: LivePolicyRun[] = [];
+
+      for (const policy of policies) {
+        const scRes = await fetch("/api/scenario/L2", { method: "POST" });
+        if (!scRes.ok) return null;
+        const initial = (await scRes.json()) as Snapshot;
+
+        const polRes = await fetch("/api/policy", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ policy }),
+        });
+        if (!polRes.ok) return null;
+
+        const captured: SimEvent[] = [];
+        captureSinkRef.current = captured;
+
+        const procRes = await fetch("/api/process", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pid, size }),
+        });
+        const body = (await procRes.json()) as {
+          allocated?: boolean;
+          pid?: number;
+          size?: number;
+          start?: number;
+          reason?: string;
+          error?: string;
+        };
+
+        // Allow Mongoose poll loop (50ms) to flush WS event frames for this run.
+        await new Promise<void>((resolve) => {
+          window.setTimeout(resolve, 140);
+        });
+        captureSinkRef.current = null;
+
+        const snapRes = await fetch("/api/snapshot");
+        if (!snapRes.ok) return null;
+        const finalSnapshot = (await snapRes.json()) as Snapshot;
+
+        runs.push({
+          policy,
+          initial,
+          events: captured,
+          result: {
+            ok: procRes.ok,
+            allocated: body.allocated,
+            pid: body.pid,
+            size: body.size,
+            start: body.start,
+            reason: body.reason,
+            error: body.error,
+          },
+          finalSnapshot,
+        });
+      }
+
+      return runs;
+    },
+    [],
+  );
+
+  // Load initial state on view change
   useEffect(() => {
-    if (USE_MOCK) {
-      resetLesson(activeView);
-    }
+    void resetLesson(activeView);
   }, [activeView, resetLesson]);
 
   // Drive mock playback loop when playing
@@ -148,11 +309,12 @@ export function useSimulator() {
     let reconnectTimer: number | undefined;
 
     const fetchSnapshot = async () => {
+      if (captureSinkRef.current !== null || wsDrainingRef.current) return;
       try {
         const res = await fetch("/api/snapshot");
         if (!res.ok) return;
         const snap = (await res.json()) as Snapshot;
-        if (!cancelled) {
+        if (!cancelled && captureSinkRef.current === null && !wsDrainingRef.current) {
           useSimulatorStore.getState().applySnapshot(snap);
         }
       } catch {
@@ -177,10 +339,12 @@ export function useSimulator() {
       ws.onmessage = (msg) => {
         try {
           const ev = JSON.parse(String(msg.data)) as SimEvent;
-          void playEvent(ev, {
-            wait: sleepWithMode,
-            store: () => useSimulatorStore.getState(),
-          });
+          if (captureSinkRef.current !== null) {
+            captureSinkRef.current.push(ev);
+            return;
+          }
+          wsQueueRef.current.push(ev);
+          void drainWsQueue();
         } catch {
           // Ignore malformed frame and rely on snapshot resync
         }
@@ -208,7 +372,7 @@ export function useSimulator() {
       }
       wsRef.current?.close();
     };
-  }, [sleepWithMode]);
+  }, [drainWsQueue]);
 
   const changePolicy = useCallback(async (policy: Policy) => {
     useSimulatorStore.getState().setPolicy(policy);
@@ -250,5 +414,8 @@ export function useSimulator() {
     changePolicy,
     changeMode,
     changeSpeed,
+    allocateProcess,
+    runL2LiveComparison,
+    sleepWithMode,
   };
 }

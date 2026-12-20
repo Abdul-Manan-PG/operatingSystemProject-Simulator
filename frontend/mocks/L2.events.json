@@ -16,53 +16,43 @@
     ]
   },
   "events": [
-    {
-      "seq": 1,
-      "t": 1734700001000,
-      "type": "REQUEST_CREATED",
-      "kind": "state",
-      "pid": 5,
-      "data": { "pid": 5, "size": 212 }
-    },
-    {
-      "seq": 2,
-      "t": 1734700001050,
-      "type": "FIT_SCAN",
-      "kind": "decorative",
-      "pid": 5,
-      "data": { "blockId": 1, "start": 0, "size": 100, "fits": false }
-    },
-    {
-      "seq": 3,
-      "t": 1734700001100,
-      "type": "FIT_SCAN",
-      "kind": "decorative",
-      "pid": 5,
-      "data": { "blockId": 3, "start": 150, "size": 500, "fits": true }
-    },
-    {
-      "seq": 4,
-      "t": 1734700001150,
-      "type": "FIT_CHOSEN",
-      "kind": "state",
-      "pid": 5,
-      "data": { "blockId": 3, "policy": "FIRST_FIT" }
-    },
-    {
-      "seq": 5,
-      "t": 1734700001200,
-      "type": "BLOCK_SPLIT",
-      "kind": "state",
-      "pid": 5,
-      "data": { "blockId": 3, "usedId": 10, "remainderId": 11, "pid": 5, "usedSize": 212, "remSize": 288 }
-    },
-    {
-      "seq": 6,
-      "t": 1734700001250,
-      "type": "STATS_UPDATED",
-      "kind": "state",
-      "pid": 0,
-      "data": { "used": 442, "free": 1488, "freeBlocks": 5, "largestFree": 600, "extFrag": 0.5968, "allocOk": 5, "allocFail": 0, "compactions": 0 }
-    }
-  ]
+    { "seq": 1, "t": 1734700001000, "type": "REQUEST_CREATED", "kind": "state", "pid": 5, "data": { "pid": 5, "size": 212 } },
+    { "seq": 2, "t": 1734700001050, "type": "FIT_SCAN", "kind": "decorative", "pid": 5, "data": { "blockId": 1, "start": 0, "size": 100, "fits": false } },
+    { "seq": 3, "t": 1734700001100, "type": "FIT_SCAN", "kind": "decorative", "pid": 5, "data": { "blockId": 3, "start": 150, "size": 500, "fits": true } },
+    { "seq": 4, "t": 1734700001150, "type": "FIT_CHOSEN", "kind": "state", "pid": 5, "data": { "blockId": 3, "policy": "FIRST_FIT" } },
+    { "seq": 5, "t": 1734700001200, "type": "BLOCK_SPLIT", "kind": "state", "pid": 5, "data": { "blockId": 3, "usedId": 10, "remainderId": 11, "pid": 5, "usedSize": 212, "remSize": 288 } },
+    { "seq": 6, "t": 1734700001250, "type": "STATS_UPDATED", "kind": "state", "pid": 0, "data": { "used": 442, "free": 1488, "freeBlocks": 5, "largestFree": 600, "extFrag": 0.5968, "allocOk": 5, "allocFail": 0, "compactions": 0 } }
+  ],
+  "tracks": {
+    "FIRST_FIT": [
+      { "seq": 1, "t": 1734700001000, "type": "REQUEST_CREATED", "kind": "state", "pid": 5, "data": { "pid": 5, "size": 212 } },
+      { "seq": 2, "t": 1734700001050, "type": "FIT_SCAN", "kind": "decorative", "pid": 5, "data": { "blockId": 1, "start": 0, "size": 100, "fits": false } },
+      { "seq": 3, "t": 1734700001100, "type": "FIT_SCAN", "kind": "decorative", "pid": 5, "data": { "blockId": 3, "start": 150, "size": 500, "fits": true } },
+      { "seq": 4, "t": 1734700001150, "type": "FIT_CHOSEN", "kind": "state", "pid": 5, "data": { "blockId": 3, "policy": "FIRST_FIT" } },
+      { "seq": 5, "t": 1734700001200, "type": "BLOCK_SPLIT", "kind": "state", "pid": 5, "data": { "blockId": 3, "usedId": 10, "remainderId": 11, "pid": 5, "usedSize": 212, "remSize": 288 } },
+      { "seq": 6, "t": 1734700001250, "type": "STATS_UPDATED", "kind": "state", "pid": 0, "data": { "used": 442, "free": 1488, "freeBlocks": 5, "largestFree": 600, "extFrag": 0.5968, "allocOk": 5, "allocFail": 0, "compactions": 0 } }
+    ],
+    "BEST_FIT": [
+      { "seq": 1, "t": 1734700001000, "type": "REQUEST_CREATED", "kind": "state", "pid": 5, "data": { "pid": 5, "size": 212 } },
+      { "seq": 2, "t": 1734700001050, "type": "FIT_SCAN", "kind": "decorative", "pid": 5, "data": { "blockId": 1, "start": 0, "size": 100, "fits": false } },
+      { "seq": 3, "t": 1734700001100, "type": "FIT_SCAN", "kind": "decorative", "pid": 5, "data": { "blockId": 3, "start": 150, "size": 500, "fits": true } },
+      { "seq": 4, "t": 1734700001150, "type": "FIT_SCAN", "kind": "decorative", "pid": 5, "data": { "blockId": 5, "start": 730, "size": 200, "fits": false } },
+      { "seq": 5, "t": 1734700001200, "type": "FIT_SCAN", "kind": "decorative", "pid": 5, "data": { "blockId": 7, "start": 990, "size": 300, "fits": true } },
+      { "seq": 6, "t": 1734700001250, "type": "FIT_SCAN", "kind": "decorative", "pid": 5, "data": { "blockId": 9, "start": 1330, "size": 600, "fits": true } },
+      { "seq": 7, "t": 1734700001300, "type": "FIT_CHOSEN", "kind": "state", "pid": 5, "data": { "blockId": 7, "policy": "BEST_FIT" } },
+      { "seq": 8, "t": 1734700001350, "type": "BLOCK_SPLIT", "kind": "state", "pid": 5, "data": { "blockId": 7, "usedId": 10, "remainderId": 11, "pid": 5, "usedSize": 212, "remSize": 88 } },
+      { "seq": 9, "t": 1734700001400, "type": "STATS_UPDATED", "kind": "state", "pid": 0, "data": { "used": 442, "free": 1488, "freeBlocks": 5, "largestFree": 600, "extFrag": 0.5968, "allocOk": 5, "allocFail": 0, "compactions": 0 } }
+    ],
+    "WORST_FIT": [
+      { "seq": 1, "t": 1734700001000, "type": "REQUEST_CREATED", "kind": "state", "pid": 5, "data": { "pid": 5, "size": 212 } },
+      { "seq": 2, "t": 1734700001050, "type": "FIT_SCAN", "kind": "decorative", "pid": 5, "data": { "blockId": 1, "start": 0, "size": 100, "fits": false } },
+      { "seq": 3, "t": 1734700001100, "type": "FIT_SCAN", "kind": "decorative", "pid": 5, "data": { "blockId": 3, "start": 150, "size": 500, "fits": true } },
+      { "seq": 4, "t": 1734700001150, "type": "FIT_SCAN", "kind": "decorative", "pid": 5, "data": { "blockId": 5, "start": 730, "size": 200, "fits": false } },
+      { "seq": 5, "t": 1734700001200, "type": "FIT_SCAN", "kind": "decorative", "pid": 5, "data": { "blockId": 7, "start": 990, "size": 300, "fits": true } },
+      { "seq": 6, "t": 1734700001250, "type": "FIT_SCAN", "kind": "decorative", "pid": 5, "data": { "blockId": 9, "start": 1330, "size": 600, "fits": true } },
+      { "seq": 7, "t": 1734700001300, "type": "FIT_CHOSEN", "kind": "state", "pid": 5, "data": { "blockId": 9, "policy": "WORST_FIT" } },
+      { "seq": 8, "t": 1734700001350, "type": "BLOCK_SPLIT", "kind": "state", "pid": 5, "data": { "blockId": 9, "usedId": 10, "remainderId": 11, "pid": 5, "usedSize": 212, "remSize": 388 } },
+      { "seq": 9, "t": 1734700001400, "type": "STATS_UPDATED", "kind": "state", "pid": 0, "data": { "used": 442, "free": 1488, "freeBlocks": 5, "largestFree": 500, "extFrag": 0.664, "allocOk": 5, "allocFail": 0, "compactions": 0 } }
+    ]
+  }
 }

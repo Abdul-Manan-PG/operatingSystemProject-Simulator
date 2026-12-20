@@ -180,6 +180,119 @@ void pool_set_unsafe(MemoryPool *p, int enabled) {
     }
 }
 
+void pool_set_event_bus(MemoryPool *p, EventBus *bus) {
+    if (p == NULL) {
+        return;
+    }
+    if (pthread_mutex_lock(&p->lock) == 0) {
+        p->events = bus;
+        (void)pthread_mutex_unlock(&p->lock);
+    }
+}
+
+typedef struct {
+    int id;
+    int start;
+    int size;
+    BlockState state;
+    int pid;
+} BlockSpec;
+
+static Block *build_block_list(const BlockSpec *specs, size_t count) {
+    Block *head = NULL;
+    Block *tail = NULL;
+
+    for (size_t i = 0; i < count; i++) {
+        Block *b = (Block *)malloc(sizeof(Block));
+        if (b == NULL) {
+            free_block_list(head);
+            return NULL;
+        }
+        b->id    = specs[i].id;
+        b->start = specs[i].start;
+        b->size  = specs[i].size;
+        b->state = specs[i].state;
+        b->pid   = specs[i].pid;
+        b->prev  = tail;
+        b->next  = NULL;
+
+        if (tail != NULL) {
+            tail->next = b;
+        } else {
+            head = b;
+        }
+        tail = b;
+    }
+    return head;
+}
+
+int pool_load_scenario(MemoryPool *p, const char *scenario_id) {
+    if (p == NULL || scenario_id == NULL) {
+        return -1;
+    }
+
+    static const BlockSpec l1_specs[] = {
+        { 1, 0, 1000, BLOCK_FREE, 0 }
+    };
+
+    /* Exact 1930 KB S-02 layout (docs/scenario.md §A S-02). */
+    static const BlockSpec l2_specs[] = {
+        { 1,    0, 100, BLOCK_FREE, 0 },
+        { 2,  100,  50, BLOCK_USED, 1 },
+        { 3,  150, 500, BLOCK_FREE, 0 },
+        { 4,  650,  80, BLOCK_USED, 2 },
+        { 5,  730, 200, BLOCK_FREE, 0 },
+        { 6,  930,  60, BLOCK_USED, 3 },
+        { 7,  990, 300, BLOCK_FREE, 0 },
+        { 8, 1290,  40, BLOCK_USED, 4 },
+        { 9, 1330, 600, BLOCK_FREE, 0 }
+    };
+
+    const BlockSpec *specs = NULL;
+    size_t count = 0;
+    int total_size = 0;
+    int next_id = 0;
+    int alloc_ok = 0;
+
+    if (strcmp(scenario_id, "L1") == 0) {
+        specs      = l1_specs;
+        count      = sizeof(l1_specs) / sizeof(l1_specs[0]);
+        total_size = 1000;
+        next_id    = 2;
+        alloc_ok   = 0;
+    } else if (strcmp(scenario_id, "L2") == 0) {
+        specs      = l2_specs;
+        count      = sizeof(l2_specs) / sizeof(l2_specs[0]);
+        total_size = 1930;
+        next_id    = 10;
+        alloc_ok   = 4;
+    } else {
+        return -1;
+    }
+
+    Block *new_head = build_block_list(specs, count);
+    if (new_head == NULL) {
+        return -1;
+    }
+
+    if (pthread_mutex_lock(&p->lock) != 0) {
+        free_block_list(new_head);
+        return -1;
+    }
+
+    free_block_list(p->head);
+    p->head          = new_head;
+    p->total_size    = total_size;
+    p->next_block_id = next_id;
+    p->alloc_ok      = alloc_ok;
+    p->alloc_fail    = 0;
+    p->compactions   = 0;
+    /* Preserve p->policy, p->events, and p->unsafe_mode. */
+
+    (void)pthread_mutex_unlock(&p->lock);
+    return 0;
+}
+
 const char *policy_to_string(Policy pol) {
     switch (pol) {
         case FIRST_FIT: return "FIRST_FIT";

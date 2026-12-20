@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useSimulatorStore } from "../../store/useSimulatorStore";
-import type { BlockFx } from "../../types/simulator";
+import type { BlockFx, RequestToken, VBlock } from "../../types/simulator";
 
 const FX_LABELS: Record<BlockFx, string> = {
   "scan-ok": "fits",
@@ -10,18 +10,34 @@ const FX_LABELS: Record<BlockFx, string> = {
   race: "RACE!",
 };
 
-export function MemoryBar() {
-  const total = useSimulatorStore((s) => s.visual.total);
-  const blocks = useSimulatorStore((s) => s.visual.blocks);
-  const banner = useSimulatorStore((s) => s.visual.banner);
+interface MemoryBarProps {
+  title?: string;
+  total?: number;
+  blocks?: VBlock[];
+  banner?: string | null;
+  requestToken?: RequestToken | null;
+  compact?: boolean;
+}
+
+export function MemoryBar(props: MemoryBarProps) {
+  const storeTotal = useSimulatorStore((s) => s.visual.total);
+  const storeBlocks = useSimulatorStore((s) => s.visual.blocks);
+  const storeBanner = useSimulatorStore((s) => s.visual.banner);
+  const storeToken = useSimulatorStore((s) => s.requestToken);
   const reduceMotion = useSimulatorStore((s) => s.reduceMotion);
 
+  const total = props.total ?? storeTotal;
+  const blocks = props.blocks ?? storeBlocks;
+  const banner = props.banner !== undefined ? props.banner : storeBanner;
+  const requestToken =
+    props.requestToken !== undefined ? props.requestToken : storeToken;
+  const title = props.title ?? `Memory Map (${total} KB)`;
   const safeTotal = total > 0 ? total : 1;
 
   return (
-    <div className="memory-bar-wrapper">
+    <div className={`memory-bar-wrapper ${props.compact ? "compact" : ""}`}>
       <div className="memory-header">
-        <h2>Memory Map ({total} KB)</h2>
+        <h2>{title}</h2>
         <span className="legend">
           <span className="legend-item">
             <span className="swatch swatch-used" /> USED
@@ -32,13 +48,29 @@ export function MemoryBar() {
         </span>
       </div>
 
+      <AnimatePresence>
+        {requestToken && (
+          <motion.div
+            key={`req-${requestToken.pid}-${requestToken.size}`}
+            className="request-token"
+            initial={reduceMotion ? false : { opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduceMotion ? undefined : { opacity: 0, y: 8 }}
+            transition={{ duration: reduceMotion ? 0 : 0.22 }}
+          >
+            Incoming Request: <strong>P{requestToken.pid}</strong> ·{" "}
+            <strong>{requestToken.size} KB</strong>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {banner && (
         <div className="sim-banner" role="status">
           {banner}
         </div>
       )}
 
-      <div className="memory-bar" role="region" aria-label="Memory partition map">
+      <div className="memory-bar" role="region" aria-label={title}>
         <AnimatePresence initial={false}>
           {blocks.map((b) => {
             const widthPct = Math.max((b.size / safeTotal) * 100, 4);

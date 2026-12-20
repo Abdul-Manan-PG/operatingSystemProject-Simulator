@@ -93,6 +93,28 @@ typedef enum {
  * Core Data Structures
  * ---------------------------------------------------------------------------- */
 
+typedef struct {
+    uint64_t seq;
+    int64_t t_ms;
+    EventType type;
+    EventKind kind;
+    int pid;
+    char data[EVENT_DATA_MAX]; /* valid JSON object string */
+} SimEvent;
+
+typedef struct {
+    SimEvent buf[EVENT_BUF_CAP];
+    int head;
+    int tail;
+    int count;
+    uint64_t next_seq;
+    PlaybackMode mode;
+    int speed_ms;
+    int shutting_down;
+    pthread_mutex_t mutex;
+    sem_t step_sem;
+} EventBus;
+
 typedef struct Block {
     int id;               /* stable, never reused (frontend uses as key, R-M7) */
     int start;            /* start address in KB */
@@ -113,6 +135,7 @@ typedef struct {
     int compactions;
     int next_block_id;
     int unsafe_mode;      /* L7: disables lock, adds race window (R-C20) */
+    EventBus *events;     /* optional event bus pointer (NULL-safe for unit tests, R-C7) */
 } MemoryPool;
 
 typedef struct {
@@ -192,28 +215,6 @@ typedef struct {
 } Snapshot;
 
 typedef struct {
-    uint64_t seq;
-    int64_t t_ms;
-    EventType type;
-    EventKind kind;
-    int pid;
-    char data[EVENT_DATA_MAX]; /* valid JSON object string */
-} SimEvent;
-
-typedef struct {
-    SimEvent buf[EVENT_BUF_CAP];
-    int head;
-    int tail;
-    int count;
-    uint64_t next_seq;
-    PlaybackMode mode;
-    int speed_ms;
-    int shutting_down;
-    pthread_mutex_t mutex;
-    sem_t step_sem;
-} EventBus;
-
-typedef struct {
     MemoryPool pool;
     RequestQueue queue;
     ProcessTable processes;
@@ -239,12 +240,18 @@ bool pool_validate(const MemoryPool *p);
 void pool_set_policy(MemoryPool *p, Policy pol);
 /* Toggles unsafe_mode flag under p->lock (L7 only, R-C20). */
 void pool_set_unsafe(MemoryPool *p, int enabled);
+/* Attaches optional EventBus pointer to pool under p->lock (NULL-safe). */
+void pool_set_event_bus(MemoryPool *p, EventBus *bus);
+/* Resets pool to a predefined lesson preset ("L1" or "L2") under p->lock.
+ * Preserves policy, unsafe_mode, and events pointer. Returns 0 on ok, -1 otherwise. */
+int  pool_load_scenario(MemoryPool *p, const char *scenario_id);
 const char *policy_to_string(Policy pol);
 bool policy_from_string(const char *str, Policy *out);
 
 /* alloc.c — contiguous allocation (F1) */
 /* Allocates `size` KB for `pid`. Returns start address or -1 with *reason_out set. */
 int pool_alloc(MemoryPool *p, int pid, int size, AllocFailReason *reason_out);
+const char *alloc_fail_reason_to_string(AllocFailReason reason);
 
 /* free.c — deallocation, coalescing, compaction (F2, F4) */
 /* Frees all blocks owned by `pid` and coalesces adjacent free blocks. */
