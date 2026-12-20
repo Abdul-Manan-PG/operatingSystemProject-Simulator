@@ -1,21 +1,30 @@
-CC      = gcc
-CFLAGS  = -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wpedantic -g -pthread -I../include -I../vendor
-LDFLAGS = -pthread
+CC            = gcc
+CFLAGS        = -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wpedantic -g -pthread -I../include -I../vendor
+VENDOR_CFLAGS = -std=c11 -D_POSIX_C_SOURCE=200809L -g -pthread -I../vendor
+LDFLAGS       = -pthread
 
 CORE_SRC = ../src/memory.c ../src/alloc.c ../src/free.c ../src/queue.c \
            ../src/threads.c ../src/process.c ../src/stats.c ../src/events.c
 
-TEST_BIN = test_foundation
+CJSON_OBJ = cJSON.o
+TEST_BINS = test_foundation test_alloc
 
-all: $(TEST_BIN)
+all: $(TEST_BINS)
 
-$(TEST_BIN): test_foundation.c $(CORE_SRC) ../include/memsim.h
-	$(CC) $(CFLAGS) test_foundation.c $(CORE_SRC) -o $(TEST_BIN) $(LDFLAGS)
+$(CJSON_OBJ): ../vendor/cJSON.c ../vendor/cJSON.h
+	$(CC) $(VENDOR_CFLAGS) -c ../vendor/cJSON.c -o $(CJSON_OBJ)
 
-run: $(TEST_BIN)
-	./$(TEST_BIN)
+test_foundation: test_foundation.c $(CORE_SRC) $(CJSON_OBJ) ../include/memsim.h
+	$(CC) $(CFLAGS) test_foundation.c $(CORE_SRC) $(CJSON_OBJ) -o test_foundation $(LDFLAGS)
+
+test_alloc: test_alloc.c $(CORE_SRC) $(CJSON_OBJ) ../include/memsim.h
+	$(CC) $(CFLAGS) test_alloc.c $(CORE_SRC) $(CJSON_OBJ) -o test_alloc $(LDFLAGS)
+
+run: $(TEST_BINS)
+	./test_foundation
+	./test_alloc
 
 clean:
-	rm -f $(TEST_BIN) *.o
+	rm -f $(TEST_BINS) $(CJSON_OBJ) *.o
 
 .PHONY: all run clean

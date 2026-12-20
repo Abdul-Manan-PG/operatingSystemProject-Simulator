@@ -32,8 +32,10 @@ jobs:
       - name: Build ThreadSanitizer target
         run: make tsan
 
-      - name: Run Valgrind leak check on foundation tests
-        run: valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1 ./tests/test_foundation
+      - name: Run Valgrind leak check on unit tests
+        run: |
+          valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1 ./tests/test_foundation
+          valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1 ./tests/test_alloc
 
   frontend:
     name: Frontend (Lint & TypeScript Build)

@@ -101,6 +101,7 @@ typedef struct {
     int alloc_ok, alloc_fail, compactions;
     int next_block_id;
     int unsafe_mode;          // L7: disables lock, adds race window
+    EventBus *events;         // optional event bus (NULL-safe for unit tests, R-C7)
 } MemoryPool;
 
 typedef struct {
@@ -122,7 +123,9 @@ typedef struct {
 
 ```c
 void    pool_init(MemoryPool *p, int size, Policy pol);
-int     pool_alloc(MemoryPool *p, int pid, int size);   // start address, or -1 (reason via out param)
+void    pool_set_event_bus(MemoryPool *p, EventBus *bus);
+int     pool_load_scenario(MemoryPool *p, const char *scenario_id);
+int     pool_alloc(MemoryPool *p, int pid, int size, AllocFailReason *reason_out);   // start address, or -1 (reason via out param)
 void    pool_free(MemoryPool *p, int pid);              // frees and coalesces
 void    pool_compact(MemoryPool *p);
 void    pool_snapshot(MemoryPool *p, Snapshot *out);    // copy taken under lock
