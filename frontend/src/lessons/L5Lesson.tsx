@@ -108,7 +108,14 @@ export function L5Lesson() {
       return;
     }
 
-    if (res.allocated) {
+    if (res.queued) {
+      setFeedback({
+        kind: "info",
+        text: `Queued P9 (300 KB)${
+          autoCompact ? " — watch FRAGMENTED → auto-compact → retry!" : "."
+        }`,
+      });
+    } else if (res.allocated) {
       setFeedback({
         kind: "ok",
         text: `P9 (300 KB) succeeded at ${res.start}–${(res.start ?? 0) + 299}${

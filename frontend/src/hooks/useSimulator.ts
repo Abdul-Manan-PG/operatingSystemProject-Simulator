@@ -107,7 +107,8 @@ export function useSimulator() {
         view === "L2" ||
         view === "L3" ||
         view === "L4" ||
-        view === "L5")
+        view === "L5" ||
+        view === "L6")
     ) {
       try {
         const res = await fetch(`/api/scenario/${view}`, { method: "POST" });
@@ -230,7 +231,11 @@ export function useSimulator() {
   );
 
   const allocateProcess = useCallback(
-    async (pid: number, size: number): Promise<AllocateResult> => {
+    async (
+      pid: number,
+      size: number,
+      holdMs = 0,
+    ): Promise<AllocateResult> => {
       if (USE_MOCK) {
         return {
           ok: false,
@@ -243,9 +248,11 @@ export function useSimulator() {
         const res = await fetch("/api/process", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pid, size }),
+          body: JSON.stringify({ pid, size, holdMs }),
         });
         const body = (await res.json()) as {
+          queued?: boolean;
+          holdMs?: number;
           allocated?: boolean;
           pid?: number;
           size?: number;
@@ -260,9 +267,10 @@ export function useSimulator() {
             error: body.error ?? `Request failed (${res.status})`,
           };
         }
-        await refreshSnapshot();
         return {
           ok: true,
+          queued: body.queued,
+          holdMs: body.holdMs,
           allocated: body.allocated,
           pid: body.pid,
           size: body.size,
@@ -273,7 +281,7 @@ export function useSimulator() {
         return { ok: false, error: "Could not reach backend server." };
       }
     },
-    [refreshSnapshot],
+    [],
   );
 
   const terminateProcess = useCallback(
@@ -402,61 +410,79 @@ export function useSimulator() {
 
       const policies: Policy[] = ["FIRST_FIT", "BEST_FIT", "WORST_FIT"];
       const runs: LivePolicyRun[] = [];
+      const prevMode = useSimulatorStore.getState().mode;
 
-      for (const policy of policies) {
-        const scRes = await fetch("/api/scenario/L2", { method: "POST" });
-        if (!scRes.ok) return null;
-        const initial = (await scRes.json()) as Snapshot;
+      await fetch("/api/mode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "fast" }),
+      }).catch(() => undefined);
 
-        const polRes = await fetch("/api/policy", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ policy }),
-        });
-        if (!polRes.ok) return null;
+      try {
+        for (const policy of policies) {
+          const scRes = await fetch("/api/scenario/L2", { method: "POST" });
+          if (!scRes.ok) return null;
+          const initial = (await scRes.json()) as Snapshot;
 
-        const captured: SimEvent[] = [];
-        captureSinkRef.current = captured;
+          const polRes = await fetch("/api/policy", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ policy }),
+          });
+          if (!polRes.ok) return null;
 
-        const procRes = await fetch("/api/process", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pid, size }),
-        });
-        const body = (await procRes.json()) as {
-          allocated?: boolean;
-          pid?: number;
-          size?: number;
-          start?: number;
-          reason?: string;
-          error?: string;
-        };
+          const captured: SimEvent[] = [];
+          captureSinkRef.current = captured;
 
-        // Allow Mongoose poll loop (50ms) to flush WS event frames for this run.
-        await new Promise<void>((resolve) => {
-          window.setTimeout(resolve, 140);
-        });
+          const procRes = await fetch("/api/process", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pid, size }),
+          });
+          const body = (await procRes.json()) as {
+            queued?: boolean;
+            allocated?: boolean;
+            pid?: number;
+            size?: number;
+            start?: number;
+            reason?: string;
+            error?: string;
+          };
+
+          // Allow allocator consumer thread + Mongoose poll loop to flush WS frames.
+          await new Promise<void>((resolve) => {
+            window.setTimeout(resolve, 180);
+          });
+          captureSinkRef.current = null;
+
+          const snapRes = await fetch("/api/snapshot");
+          if (!snapRes.ok) return null;
+          const finalSnapshot = (await snapRes.json()) as Snapshot;
+
+          runs.push({
+            policy,
+            initial,
+            events: captured,
+            result: {
+              ok: procRes.ok,
+              queued: body.queued,
+              allocated: body.allocated,
+              pid: body.pid,
+              size: body.size,
+              start: body.start,
+              reason: body.reason,
+              error: body.error,
+            },
+            finalSnapshot,
+          });
+        }
+      } finally {
         captureSinkRef.current = null;
-
-        const snapRes = await fetch("/api/snapshot");
-        if (!snapRes.ok) return null;
-        const finalSnapshot = (await snapRes.json()) as Snapshot;
-
-        runs.push({
-          policy,
-          initial,
-          events: captured,
-          result: {
-            ok: procRes.ok,
-            allocated: body.allocated,
-            pid: body.pid,
-            size: body.size,
-            start: body.start,
-            reason: body.reason,
-            error: body.error,
-          },
-          finalSnapshot,
-        });
+        await fetch("/api/mode", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: prevMode }),
+        }).catch(() => undefined);
       }
 
       return runs;

@@ -66,8 +66,15 @@ export function PlaybackControls({
         >
           Pause
         </button>
-        <button type="button" className="ctrl-btn" onClick={handleStep}>
+        <button type="button" className={`ctrl-btn ${mode === "step" ? "mode-active" : ""}`} onClick={handleStep}>
           Step
+        </button>
+        <button
+          type="button"
+          className={`ctrl-btn ${mode === "fast" ? "mode-active" : ""}`}
+          onClick={() => onChangeMode("fast")}
+        >
+          Fast
         </button>
         <button type="button" className="ctrl-btn" onClick={onReset}>
           Reset
