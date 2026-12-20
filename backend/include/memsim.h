@@ -243,7 +243,7 @@ void pool_set_unsafe(MemoryPool *p, int enabled);
 /* Attaches optional EventBus pointer to pool under p->lock (NULL-safe). */
 void pool_set_event_bus(MemoryPool *p, EventBus *bus);
 /* Resets pool to a predefined lesson preset ("L1", "L2", "L3", "L3-none",
- * "L3-left", "L3-right", "L3-both") under p->lock.
+ * "L3-left", "L3-right", "L3-both", "L4") under p->lock.
  * Preserves policy, unsafe_mode, and events pointer. Returns 0 on ok, -1 otherwise. */
 int  pool_load_scenario(MemoryPool *p, const char *scenario_id);
 const char *policy_to_string(Policy pol);
@@ -288,14 +288,20 @@ int  threads_spawn_process(SimContext *ctx, int pid, int size, int hold_ms);
 int  proc_table_init(ProcessTable *pt);
 /* Destroys process table mutex. */
 void proc_table_destroy(ProcessTable *pt);
-/* Adds a process record. Returns 0 on ok, -1 if duplicate/full (Phase 3). */
+/* Adds a process record as PROC_WAITING. Returns 0 ok, -2 duplicate active PID, -1 invalid/full. */
 int  proc_add(ProcessTable *pt, int pid, int size);
-/* Finds process by PID. Returns 0 if found and writes *out, -1 otherwise (Phase 3). */
+/* Marks an active process PROC_RUNNING with base address `start`. Returns 0 ok, -1 otherwise. */
+int  proc_set_running(ProcessTable *pt, int pid, int start);
+/* Removes a process record (e.g. after allocation failure so retries succeed). */
+int  proc_remove(ProcessTable *pt, int pid);
+/* Finds process by PID. Returns 0 if found and writes *out, -1 otherwise. */
 int  proc_find(ProcessTable *pt, int pid, ProcessInfo *out);
-/* Marks process terminated by PID. Returns 0 if found, -1 otherwise (Phase 3). */
+/* Marks active process terminated by PID. Returns 0 if found, -1 otherwise. */
 int  proc_terminate(ProcessTable *pt, int pid);
 /* Copies active process records into snapshot array (thread-safe). */
 int  proc_snapshot_copy(ProcessTable *pt, SnapshotProcess *out, int max_out);
+/* Rebuilds ProcessTable from current USED blocks in pool. Never nests pool->lock and pt->lock. */
+void proc_table_sync_from_pool(ProcessTable *pt, MemoryPool *p);
 
 /* stats.c — fragmentation & utilization computation (F3) */
 /* Computes statistics by walking p->head. Caller must hold p->lock unless single-threaded. */

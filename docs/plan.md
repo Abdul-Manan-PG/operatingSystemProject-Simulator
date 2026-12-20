@@ -309,9 +309,9 @@ Update this table in every PR.
 
 | Phase | Backend | UI | Testing | Done |
 |---|---|---|---|---|
-| 0 Foundation | ☐ | ☐ | ☐ | ☐ |
-| 1 F1 Allocation (L1, L2) | ☐ | ☐ | ☐ | ☐ |
-| 2 F2 Coalescing (L3) | ☐ | ☐ | ☐ | ☐ |
+| 0 Foundation | ☑ | ☑ | ☑ | ☑ |
+| 1 F1 Allocation (L1, L2) | ☑ | ☑ | ☑ | ☑ |
+| 2 F2 Coalescing (L3) | ☑ | ☑ | ☑ | ☑ |
 | 3 F3 Processes and stats (L4) | ☐ | ☐ | ☐ | ☐ |
 | 4 F4 Compaction (L5) | ☐ | ☐ | ☐ | ☐ |
 | 5 F5 Queue and semaphores (L6) | ☐ | ☐ | ☐ | ☐ |

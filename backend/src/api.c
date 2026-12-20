@@ -220,9 +220,33 @@ static void handle_post_init(struct mg_connection *c,
         return;
     }
     pool_set_event_bus(&ctx->pool, bus);
+    proc_table_sync_from_pool(&ctx->processes, &ctx->pool);
 
     emit_snapshot_stats_event(ctx);
     handle_get_snapshot(c, ctx);
+}
+
+static void handle_get_processes(struct mg_connection *c, SimContext *ctx) {
+    SnapshotProcess list[MAX_PROCESSES];
+    int count = proc_snapshot_copy(&ctx->processes, list, MAX_PROCESSES);
+
+    cJSON *root = cJSON_CreateObject();
+    if (root == NULL) {
+        send_error(c, 500, "INTERNAL", "Failed to build processes JSON");
+        return;
+    }
+    cJSON *arr = cJSON_AddArrayToObject(root, "processes");
+    for (int i = 0; i < count; i++) {
+        cJSON *item = cJSON_CreateObject();
+        cJSON_AddNumberToObject(item, "pid", list[i].pid);
+        cJSON_AddNumberToObject(item, "size", list[i].size);
+        cJSON_AddStringToObject(item, "state", proc_state_to_string(list[i].state));
+        cJSON_AddNumberToObject(item, "start", list[i].start);
+        cJSON_AddItemToArray(arr, item);
+    }
+
+    send_json_obj(c, 200, root);
+    cJSON_Delete(root);
 }
 
 static void handle_post_process(struct mg_connection *c,
@@ -253,6 +277,16 @@ static void handle_post_process(struct mg_connection *c,
     int size = size_item->valueint;
     cJSON_Delete(body);
 
+    int add_rc = proc_add(&ctx->processes, pid, size);
+    if (add_rc == -2) {
+        send_error(c, 409, "CONFLICT", "PID already exists");
+        return;
+    }
+    if (add_rc < 0) {
+        send_error(c, 400, "BAD_REQUEST", "Process table full or invalid PID");
+        return;
+    }
+
     cJSON *req_ev = cJSON_CreateObject();
     if (req_ev != NULL) {
         cJSON_AddNumberToObject(req_ev, "pid", pid);
@@ -273,6 +307,12 @@ static void handle_post_process(struct mg_connection *c,
 
     AllocFailReason reason = ALLOC_OK;
     int start = pool_alloc(&ctx->pool, pid, size, &reason);
+
+    if (start >= 0) {
+        (void)proc_set_running(&ctx->processes, pid, start);
+    } else {
+        (void)proc_remove(&ctx->processes, pid);
+    }
 
     if (size > pool_total) {
         cJSON *err = cJSON_CreateObject();
@@ -320,12 +360,13 @@ static void handle_delete_process(struct mg_connection *c,
 
     int pid = (int)pid_val;
     int freed = pool_free_ex(&ctx->pool, pid);
+    int term_rc = proc_terminate(&ctx->processes, pid);
     if (freed < 0) {
         send_error(c, 400, "BAD_REQUEST", "Invalid PID");
         return;
     }
-    if (freed == 0) {
-        send_error(c, 404, "NOT_FOUND", "No such process (or already freed)");
+    if (freed == 0 && term_rc != 0) {
+        send_error(c, 404, "NOT_FOUND", "No such process");
         return;
     }
 
@@ -355,19 +396,19 @@ static void handle_post_scenario(struct mg_connection *c,
     if (strcmp(id, "L1") == 0 || strcmp(id, "L2") == 0 ||
         strcmp(id, "L3") == 0 || strcmp(id, "L3-none") == 0 ||
         strcmp(id, "L3-left") == 0 || strcmp(id, "L3-right") == 0 ||
-        strcmp(id, "L3-both") == 0) {
+        strcmp(id, "L3-both") == 0 || strcmp(id, "L4") == 0) {
         if (pool_load_scenario(&ctx->pool, id) != 0) {
             send_error(c, 500, "INTERNAL", "Failed to load scenario preset");
             return;
         }
+        proc_table_sync_from_pool(&ctx->processes, &ctx->pool);
         emit_snapshot_stats_event(ctx);
         handle_get_snapshot(c, ctx);
         return;
     }
 
-    if (strcmp(id, "L4") == 0 || strcmp(id, "L5") == 0 ||
-        strcmp(id, "L6") == 0 || strcmp(id, "L7") == 0 ||
-        strcmp(id, "L8") == 0) {
+    if (strcmp(id, "L5") == 0 || strcmp(id, "L6") == 0 ||
+        strcmp(id, "L7") == 0 || strcmp(id, "L8") == 0) {
         send_error(c, 501, "NOT_IMPLEMENTED",
                    "Scenario preset is scheduled for a later phase");
         return;
@@ -539,6 +580,10 @@ static void http_handler(struct mg_connection *c,
         return;
     }
 
+    if (is_method(hm, "GET") && mg_match(hm->uri, mg_str("/api/processes"), NULL)) {
+        handle_get_processes(c, ctx);
+        return;
+    }
     if (is_method(hm, "POST") && mg_match(hm->uri, mg_str("/api/process"), NULL)) {
         handle_post_process(c, hm, ctx);
         return;
@@ -552,9 +597,8 @@ static void http_handler(struct mg_connection *c,
         return;
     }
 
-    /* Phase 3–7 endpoints declared in docs/context.md §6 */
-    if ((is_method(hm, "GET") && mg_match(hm->uri, mg_str("/api/processes"), NULL)) ||
-        (is_method(hm, "POST") && mg_match(hm->uri, mg_str("/api/compact"), NULL)) ||
+    /* Phase 4–7 endpoints declared in docs/context.md §6 */
+    if ((is_method(hm, "POST") && mg_match(hm->uri, mg_str("/api/compact"), NULL)) ||
         (is_method(hm, "POST") && mg_match(hm->uri, mg_str("/api/compare"), NULL))) {
         send_error(c, 501, "NOT_IMPLEMENTED",
                    "Endpoint is scheduled for a later phase");
@@ -692,23 +736,24 @@ int api_run_cli(SimContext *ctx) {
         return -1;
     }
 
-    printf("Memory Allocation & Synchronization Simulator — CLI Fallback (Phase 2)\n");
+    printf("Memory Allocation & Synchronization Simulator — CLI Fallback (Phase 3)\n");
     while (ctx->stop_flag == NULL || !(*ctx->stop_flag)) {
         printf("\nMenu:\n");
         printf("  1. Show snapshot\n");
         printf("  2. Allocate process\n");
-        printf("  3. Free / terminate process\n");
-        printf("  4. Switch policy\n");
-        printf("  5. Load scenario (L1 / L2 / L3)\n");
-        printf("  6. Reset pool\n");
-        printf("  7. Quit\n");
+        printf("  3. List processes\n");
+        printf("  4. Free / terminate process\n");
+        printf("  5. Switch policy\n");
+        printf("  6. Load scenario (L1 / L2 / L3 / L4)\n");
+        printf("  7. Reset pool\n");
+        printf("  8. Quit\n");
 
         int choice = 0;
         if (!read_int_line("Select option: ", &choice)) {
             if (feof(stdin)) {
                 break;
             }
-            printf("Invalid input. Please enter a number (1-7).\n");
+            printf("Invalid input. Please enter a number (1-8).\n");
             continue;
         }
 
@@ -725,28 +770,49 @@ int api_run_cli(SimContext *ctx) {
                 printf("Invalid size.\n");
                 continue;
             }
+            int add_rc = proc_add(&ctx->processes, pid, size);
+            if (add_rc == -2) {
+                printf("Rejected: PID %d already exists.\n", pid);
+                continue;
+            }
+            if (add_rc < 0) {
+                printf("Rejected: process table full.\n");
+                continue;
+            }
             AllocFailReason reason = ALLOC_OK;
             int start = pool_alloc(&ctx->pool, pid, size, &reason);
             if (start >= 0) {
+                (void)proc_set_running(&ctx->processes, pid, start);
                 printf("Allocated P%d (%d KB) at address %d-%d.\n",
                        pid, size, start, start + size - 1);
             } else {
+                (void)proc_remove(&ctx->processes, pid);
                 printf("Allocation failed for P%d (%d KB): %s.\n",
                        pid, size, alloc_fail_reason_to_string(reason));
             }
         } else if (choice == 3) {
+            SnapshotProcess list[MAX_PROCESSES];
+            int count = proc_snapshot_copy(&ctx->processes, list, MAX_PROCESSES);
+            printf("\nProcesses (%d):\n", count);
+            for (int i = 0; i < count; i++) {
+                printf("  PID=%d  size=%d KB  state=%s  start=%d\n",
+                       list[i].pid, list[i].size,
+                       proc_state_to_string(list[i].state), list[i].start);
+            }
+        } else if (choice == 4) {
             int pid = 0;
             if (!read_int_line("Enter PID to terminate (> 0): ", &pid) || pid <= 0) {
                 printf("Invalid PID.\n");
                 continue;
             }
             int freed = pool_free_ex(&ctx->pool, pid);
-            if (freed > 0) {
+            int term_rc = proc_terminate(&ctx->processes, pid);
+            if (freed > 0 || term_rc == 0) {
                 printf("Terminated P%d (%d block(s) freed and coalesced).\n", pid, freed);
             } else {
-                printf("No such process P%d (or already freed).\n", pid);
+                printf("No such process P%d.\n", pid);
             }
-        } else if (choice == 4) {
+        } else if (choice == 5) {
             int pchoice = 0;
             if (!read_int_line("Policy (1=First Fit, 2=Best Fit, 3=Worst Fit): ", &pchoice) ||
                 pchoice < 1 || pchoice > 3) {
@@ -756,21 +822,24 @@ int api_run_cli(SimContext *ctx) {
             Policy pol = (pchoice == 1) ? FIRST_FIT : (pchoice == 2 ? BEST_FIT : WORST_FIT);
             pool_set_policy(&ctx->pool, pol);
             printf("Policy switched to %s.\n", policy_to_string(pol));
-        } else if (choice == 5) {
+        } else if (choice == 6) {
             int schoice = 0;
-            if (!read_int_line("Scenario (1=L1 empty, 2=L2 S-02, 3=L3 S-04): ", &schoice) ||
-                (schoice < 1 || schoice > 3)) {
+            if (!read_int_line("Scenario (1=L1 empty, 2=L2 S-02, 3=L3 S-04, 4=L4 S-03): ", &schoice) ||
+                (schoice < 1 || schoice > 4)) {
                 printf("Invalid scenario choice.\n");
                 continue;
             }
-            const char *sid = (schoice == 1) ? "L1" : (schoice == 2 ? "L2" : "L3");
+            const char *sid = (schoice == 1) ? "L1"
+                            : (schoice == 2) ? "L2"
+                            : (schoice == 3) ? "L3" : "L4";
             if (pool_load_scenario(&ctx->pool, sid) == 0) {
+                proc_table_sync_from_pool(&ctx->processes, &ctx->pool);
                 printf("Loaded scenario %s.\n", sid);
                 print_cli_snapshot(ctx);
             } else {
                 printf("Failed to load scenario %s.\n", sid);
             }
-        } else if (choice == 6) {
+        } else if (choice == 7) {
             int new_size = 0;
             if (!read_int_line("Enter pool size in KB (e.g. 1000): ", &new_size) ||
                 new_size <= 0 || new_size > 1000000) {
@@ -785,8 +854,9 @@ int api_run_cli(SimContext *ctx) {
                 return -1;
             }
             pool_set_event_bus(&ctx->pool, bus);
+            proc_table_sync_from_pool(&ctx->processes, &ctx->pool);
             printf("Pool reset to %d KB (%s).\n", new_size, policy_to_string(pol));
-        } else if (choice == 7) {
+        } else if (choice == 8) {
             printf("Exiting CLI.\n");
             break;
         } else {
