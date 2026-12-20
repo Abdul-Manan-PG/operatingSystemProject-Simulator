@@ -140,6 +140,14 @@ export interface RequestToken {
   size: number;
 }
 
+export interface FailedRequestInfo {
+  pid: number;
+  size: number;
+  reason: string;
+  totalFree: number;
+  largest: number;
+}
+
 export interface AllocateResult {
   ok: boolean;
   allocated?: boolean;

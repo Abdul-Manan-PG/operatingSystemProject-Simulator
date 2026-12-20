@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type {
   BlockFx,
   ConnectionStatus,
+  FailedRequestInfo,
   LogEntry,
   PlaybackMode,
   Policy,
@@ -53,6 +54,7 @@ interface SimulatorStore {
   caption: string;
   requestToken: RequestToken | null;
   mergeLabel: string | null;
+  failedRequest: FailedRequestInfo | null;
 
   setActiveView: (view: ViewId) => void;
   setMode: (mode: PlaybackMode) => void;
@@ -63,6 +65,7 @@ interface SimulatorStore {
   setCaption: (text: string) => void;
   setRequestToken: (token: RequestToken | null) => void;
   setMergeLabel: (label: string | null) => void;
+  setFailedRequest: (info: FailedRequestInfo | null) => void;
 
   loadInitialState: (
     total: number,
@@ -114,6 +117,7 @@ export const useSimulatorStore = create<SimulatorStore>((set) => ({
   caption: "Press Play or Step to begin playback.",
   requestToken: null,
   mergeLabel: null,
+  failedRequest: null,
 
   setActiveView: (activeView) => set({ activeView }),
   setMode: (mode) => set({ mode }),
@@ -124,6 +128,7 @@ export const useSimulatorStore = create<SimulatorStore>((set) => ({
   setCaption: (caption) => set({ caption }),
   setRequestToken: (requestToken) => set({ requestToken }),
   setMergeLabel: (mergeLabel) => set({ mergeLabel }),
+  setFailedRequest: (failedRequest) => set({ failedRequest }),
 
   loadInitialState: (total, blocks, policy = "FIRST_FIT", queueCap = 5) =>
     set(() => {
@@ -165,6 +170,7 @@ export const useSimulatorStore = create<SimulatorStore>((set) => ({
         eventLog: [],
         requestToken: null,
         mergeLabel: null,
+        failedRequest: null,
         caption: "Ready. Press Play or Step to run this lesson.",
       };
     }),
