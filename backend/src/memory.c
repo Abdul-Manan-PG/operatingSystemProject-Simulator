@@ -1,5 +1,7 @@
 #include "memsim.h"
 
+#include "cJSON.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,6 +39,11 @@ int pool_init(MemoryPool *p, int size, Policy pol) {
         free(initial);
         return -1;
     }
+    if (pthread_mutex_init(&p->holder_lock, NULL) != 0) {
+        (void)pthread_mutex_destroy(&p->lock);
+        free(initial);
+        return -1;
+    }
 
     p->head          = initial;
     p->total_size    = size;
@@ -61,6 +68,7 @@ void pool_destroy(MemoryPool *p) {
         (void)pthread_mutex_unlock(&p->lock);
     }
 
+    (void)pthread_mutex_destroy(&p->holder_lock);
     (void)pthread_mutex_destroy(&p->lock);
 }
 
@@ -197,6 +205,79 @@ bool pool_validate(const MemoryPool *p) {
     }
 
     return true;
+}
+
+static void emit_race_event(EventBus *bus,
+                            const char *kind,
+                            const int *ids,
+                            int id_count) {
+    if (bus == NULL) {
+        return;
+    }
+    cJSON *obj = cJSON_CreateObject();
+    if (obj == NULL) {
+        return;
+    }
+    cJSON_AddStringToObject(obj, "kind", kind);
+    cJSON *arr = cJSON_AddArrayToObject(obj, "blockIds");
+    if (arr != NULL) {
+        for (int i = 0; i < id_count; i++) {
+            cJSON_AddItemToArray(arr, cJSON_CreateNumber(ids[i]));
+        }
+    }
+    char *text = cJSON_PrintUnformatted(obj);
+    cJSON_Delete(obj);
+    if (text != NULL) {
+        emit_event(bus, EV_RACE_DETECTED, 0, text);
+        cJSON_free(text);
+    }
+}
+
+bool pool_validate_and_emit(const MemoryPool *p) {
+    if (p == NULL || p->total_size <= 0 || p->head == NULL) {
+        return false;
+    }
+
+    int overlap_ids[16];
+    int overlap_count = 0;
+    bool has_overlap = false;
+    int used_sum = 0;
+    int free_sum = 0;
+
+    for (const Block *cur = p->head; cur != NULL; cur = cur->next) {
+        if (cur->state == BLOCK_USED) {
+            used_sum += cur->size;
+        } else {
+            free_sum += cur->size;
+        }
+
+        /* Check against previous blocks for any address range overlap. */
+        int cur_end = cur->start + cur->size;
+        for (const Block *other = p->head; other != cur; other = other->next) {
+            int other_end = other->start + other->size;
+            if (cur->start < other_end && other->start < cur_end) {
+                has_overlap = true;
+                if (overlap_count + 2 <= 16) {
+                    overlap_ids[overlap_count++] = other->id;
+                    overlap_ids[overlap_count++] = cur->id;
+                }
+            }
+        }
+    }
+
+    if (has_overlap) {
+        emit_race_event(p->events, "OVERLAP", overlap_ids, overlap_count);
+        return false;
+    }
+
+    if (used_sum + free_sum != p->total_size) {
+        int id_buf[1];
+        id_buf[0] = p->head->id;
+        emit_race_event(p->events, "TOTAL_MISMATCH", id_buf, 1);
+        return false;
+    }
+
+    return pool_validate(p);
 }
 
 void pool_set_policy(MemoryPool *p, Policy pol) {
@@ -423,6 +504,13 @@ int pool_load_scenario(MemoryPool *p, const char *scenario_id) {
         next_id      = 2;
         alloc_ok     = 0;
         auto_compact = 0;
+    } else if (strcmp(scenario_id, "L7") == 0) {
+        specs        = l1_specs;
+        count        = sizeof(l1_specs) / sizeof(l1_specs[0]);
+        total_size   = 1000;
+        next_id      = 2;
+        alloc_ok     = 0;
+        auto_compact = 0;
     } else {
         return -1;
     }
@@ -445,7 +533,10 @@ int pool_load_scenario(MemoryPool *p, const char *scenario_id) {
     p->alloc_fail    = 0;
     p->compactions   = 0;
     p->auto_compact  = auto_compact;
-    /* Preserve p->policy, p->events, and p->unsafe_mode. */
+    if (strcmp(scenario_id, "L7") == 0) {
+        p->unsafe_mode = 0;
+    }
+    /* Preserve p->policy and p->events. */
 
     (void)pthread_mutex_unlock(&p->lock);
     return 0;

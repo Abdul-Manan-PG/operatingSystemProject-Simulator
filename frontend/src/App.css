@@ -1024,3 +1024,91 @@
 .lane-name {
   font-weight: 600;
 }
+
+/* Phase 6: MutexIcon & L7 split screen */
+.l7-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 0.9rem;
+}
+
+.l7-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+
+.l7-unsafe {
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
+.l7-safe {
+  border-color: rgba(34, 197, 94, 0.45);
+}
+
+.l7-pane-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.l7-pane-head h3 {
+  margin: 0;
+}
+
+.mutex-card {
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.8rem;
+}
+
+.mutex-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mutex-icon-glyph {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  background: var(--surface-alt);
+}
+
+.mutex-locked {
+  border-color: var(--ok);
+}
+
+.mutex-locked .mutex-icon-glyph {
+  color: #86efac;
+  border: 1px solid var(--ok);
+}
+
+.mutex-unlocked {
+  border-color: var(--border);
+}
+
+.mutex-bypassed {
+  border-color: var(--danger);
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.mutex-bypassed .mutex-icon-glyph {
+  color: #fecaca;
+  border: 1px solid var(--danger);
+}
+
+.mutex-waiters {
+  margin-top: 0.35rem;
+  font-size: 0.75rem;
+  color: var(--warn);
+}

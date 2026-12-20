@@ -14,6 +14,7 @@ export function SandboxPage() {
   const currentPolicy = useSimulatorStore((s) => s.visual.policy);
   const currentTotal = useSimulatorStore((s) => s.visual.total);
   const autoCompact = useSimulatorStore((s) => s.visual.autoCompact);
+  const unsafeMode = useSimulatorStore((s) => s.visual.unsafe);
   const {
     useMock,
     stepOnce,
@@ -24,6 +25,7 @@ export function SandboxPage() {
     terminateProcess,
     runCompact,
     setAutoCompact,
+    setUnsafeMode,
     initPool,
   } = useSimulator();
 
@@ -98,6 +100,14 @@ export function SandboxPage() {
             onChange={(e) => void setAutoCompact(e.target.checked)}
           />
           Auto-Compact
+        </label>
+        <label className="ctrl-checkbox">
+          <input
+            type="checkbox"
+            checked={unsafeMode}
+            onChange={(e) => void setUnsafeMode(e.target.checked)}
+          />
+          Unsafe Mode (L7)
         </label>
       </form>
 

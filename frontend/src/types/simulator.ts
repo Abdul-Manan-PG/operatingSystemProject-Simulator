@@ -177,6 +177,14 @@ export interface CompactResult {
   error?: string;
 }
 
+export interface RaceDemoResult {
+  ok: boolean;
+  unsafe?: boolean;
+  racesDetected?: number;
+  consistent?: boolean;
+  error?: string;
+}
+
 export interface MockLessonFile {
   lesson: LessonId;
   initial: {
@@ -187,6 +195,10 @@ export interface MockLessonFile {
   };
   events: SimEvent[];
   tracks?: Record<Policy, SimEvent[]>;
+  raceTracks?: {
+    unsafe: SimEvent[];
+    safe: SimEvent[];
+  };
 }
 
 export interface LessonMeta {
