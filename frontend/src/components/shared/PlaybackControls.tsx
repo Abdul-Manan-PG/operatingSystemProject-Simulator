@@ -52,11 +52,11 @@ export function PlaybackControls({
       <div className="control-group">
         <button
           type="button"
-          className="ctrl-btn primary"
+          className="ctrl-btn ctrl-primary"
           onClick={handlePlay}
           disabled={isPlaying}
         >
-          Play
+          <span aria-hidden="true">&#9654;</span> Play
         </button>
         <button
           type="button"
@@ -64,20 +64,24 @@ export function PlaybackControls({
           onClick={handlePause}
           disabled={!isPlaying}
         >
-          Pause
+          <span aria-hidden="true">&#10074;&#10074;</span> Pause
         </button>
-        <button type="button" className={`ctrl-btn ${mode === "step" ? "mode-active" : ""}`} onClick={handleStep}>
-          Step
+        <button
+          type="button"
+          className={`ctrl-btn ${mode === "step" ? "mode-active" : ""}`}
+          onClick={handleStep}
+        >
+          <span aria-hidden="true">&#9197;</span> Step
         </button>
         <button
           type="button"
           className={`ctrl-btn ${mode === "fast" ? "mode-active" : ""}`}
           onClick={() => onChangeMode("fast")}
         >
-          Fast
+          <span aria-hidden="true">&#9889;</span> Fast
         </button>
         <button type="button" className="ctrl-btn" onClick={onReset}>
-          Reset
+          <span aria-hidden="true">&#8634;</span> Reset
         </button>
       </div>
 

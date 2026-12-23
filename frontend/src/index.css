@@ -1,9 +1,11 @@
 :root {
   color-scheme: dark;
-  --bg: #0f172a;
-  --surface: #1e293b;
-  --surface-alt: #0b1220;
+  --bg: #0b1120;
+  --surface: #162032;
+  --surface-alt: #0f172a;
+  --surface-elevated: #1e293b;
   --border: #334155;
+  --border-subtle: rgba(148, 163, 184, 0.16);
   --text: #e2e8f0;
   --muted: #94a3b8;
   --accent: #38bdf8;
@@ -34,4 +36,11 @@ button,
 select,
 input {
   font: inherit;
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

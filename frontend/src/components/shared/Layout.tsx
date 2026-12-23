@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
-import { LESSONS } from "../../data/lessons";
+import { useState, type ReactNode } from "react";
+import { LESSON_MAP } from "../../data/lessons";
 import { useSimulatorStore } from "../../store/useSimulatorStore";
-import type { ViewId } from "../../types/simulator";
+import type { LessonId, ViewId } from "../../types/simulator";
+import { SidebarNav } from "./SidebarNav";
 
 interface LayoutProps {
   explainPanel: ReactNode;
@@ -18,6 +19,17 @@ const CONNECTION_LABELS = {
   offline: "OFFLINE",
 } as const;
 
+function getBreadcrumb(view: ViewId): { category: string; label: string } {
+  if (view === "sandbox") {
+    return { category: "Lab & Benchmarks", label: "Sandbox" };
+  }
+  if (view === "compare") {
+    return { category: "Lab & Benchmarks", label: "Policy Benchmark" };
+  }
+  const meta = LESSON_MAP[view as LessonId];
+  return { category: meta.category, label: meta.shortTitle };
+}
+
 export function Layout({
   explainPanel,
   mainVisual,
@@ -29,44 +41,90 @@ export function Layout({
   const setActiveView = useSimulatorStore((s) => s.setActiveView);
   const connectionStatus = useSimulatorStore((s) => s.connectionStatus);
 
-  const navItems: { id: ViewId; label: string }[] = [
-    ...LESSONS.map((l) => ({ id: l.id as ViewId, label: l.shortTitle })),
-    { id: "sandbox", label: "Sandbox" },
-    { id: "compare", label: "Compare" },
-  ];
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const breadcrumb = getBreadcrumb(activeView);
 
   return (
     <div className="app-shell">
       <header className="top-nav">
-        <div className="brand">
-          <span className="brand-title">MemSim</span>
-          <span className="brand-sub">OS Memory &amp; Sync Simulator</span>
+        <div className="top-nav-left">
+          <button
+            type="button"
+            className="sidebar-toggle-btn desktop-only"
+            aria-label={sidebarCollapsed ? "Expand menu" : "Collapse menu"}
+            aria-expanded={!sidebarCollapsed}
+            onClick={() => setSidebarCollapsed((prev) => !prev)}
+            title={sidebarCollapsed ? "Expand menu" : "Collapse menu"}
+          >
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+              <line x1="2" y1="4" x2="14" y2="4" />
+              <line x1="2" y1="8" x2="14" y2="8" />
+              <line x1="2" y1="12" x2="14" y2="12" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="sidebar-toggle-btn mobile-only"
+            aria-label="Open navigation menu"
+            aria-expanded={mobileMenuOpen}
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+          >
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+              <line x1="2" y1="4" x2="14" y2="4" />
+              <line x1="2" y1="8" x2="14" y2="8" />
+              <line x1="2" y1="12" x2="14" y2="12" />
+            </svg>
+          </button>
+
+          <div className="brand">
+            <span className="brand-title">MemSim</span>
+            <span className="brand-sub">OS Memory &amp; Sync</span>
+          </div>
         </div>
-        <nav className="nav-pills" aria-label="Lessons and modes">
-          {navItems.map((item) => (
+
+        <div className="top-breadcrumb" aria-label="Current module">
+          <span className="breadcrumb-cat">{breadcrumb.category}</span>
+          <span className="breadcrumb-sep" aria-hidden="true">
+            /
+          </span>
+          <span className="breadcrumb-curr">{breadcrumb.label}</span>
+        </div>
+
+        <div className="top-nav-right">
+          {activeView !== "L8" && (
             <button
-              key={item.id}
               type="button"
-              className={`nav-pill ${activeView === item.id ? "active" : ""}`}
-              onClick={() => setActiveView(item.id)}
+              className="ctrl-btn quick-demo-btn"
+              onClick={() => setActiveView("L8")}
             >
-              {item.label}
+              Full Walkthrough
             </button>
-          ))}
-        </nav>
-        <span className={`conn-badge conn-${connectionStatus}`}>
-          {CONNECTION_LABELS[connectionStatus]}
-        </span>
+          )}
+          <span className={`conn-badge conn-${connectionStatus}`}>
+            <span className="conn-dot" aria-hidden="true" />
+            {CONNECTION_LABELS[connectionStatus]}
+          </span>
+        </div>
       </header>
 
-      <main className="workspace-grid">
-        <aside className="panel panel-explain">{explainPanel}</aside>
-        <section className="panel panel-main">{mainVisual}</section>
-        <aside className="panel panel-side">
-          {statsPanel}
-          {eventLog}
-        </aside>
-      </main>
+      <div className={`app-body ${sidebarCollapsed ? "sidebar-is-collapsed" : ""}`}>
+        <SidebarNav
+          collapsed={sidebarCollapsed}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+        />
+
+        <main className="workspace-grid">
+          <aside className="panel panel-explain">{explainPanel}</aside>
+          <section className="panel panel-main">{mainVisual}</section>
+          <aside className="panel panel-side">
+            {statsPanel}
+            {eventLog}
+          </aside>
+        </main>
+      </div>
 
       <footer className="controls-bar">{playbackControls}</footer>
     </div>

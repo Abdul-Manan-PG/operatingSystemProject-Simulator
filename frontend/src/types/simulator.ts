@@ -220,10 +220,17 @@ export interface MockLessonFile {
   };
 }
 
+export type LessonCategory =
+  | "Memory Management"
+  | "Concurrency & Sync"
+  | "Lab & Benchmarks";
+
 export interface LessonMeta {
   id: LessonId;
+  category: LessonCategory;
   title: string;
   shortTitle: string;
+  subtitle: string;
   objective: string;
   predictPrompt: string;
   takeaway: string;

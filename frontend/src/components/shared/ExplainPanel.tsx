@@ -21,7 +21,7 @@ export function ExplainPanel({
       <div className="explain-head">
         <h2>{lesson ? lesson.title : fallbackTitle}</h2>
         {lesson && (
-          <span className="scenario-tag">Scenarios: {lesson.scenarios}</span>
+          <span className="scenario-tag">Lab {lesson.scenarios}</span>
         )}
       </div>
 
